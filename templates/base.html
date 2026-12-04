@@ -4,31 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="MamaCare maternal healthcare access and coordination demo platform.">
+  <meta name="theme-color" content="#fcfaf6">
   <title>{% block title %}MamaCare{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/refined-ui.css') }}">
   <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/notifications.js') }}"></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 <header class="site-header">
   <div class="nav-wrap">
-    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a>
-    <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
-    <nav class="main-nav">
-      <a href="{{ url_for('home') }}">Home</a>
-      <a href="{{ url_for('facilities') }}">Find care</a>
-      <a href="{{ url_for('library') }}">Health library</a>
-      <a href="{{ url_for('about') }}">About</a>
-      <a href="{{ url_for('medicine_access_catalogue') }}">Medicine access</a>
+    <a class="brand" href="{{ url_for('home') }}" aria-label="MamaCare home"><span class="brand-mark" aria-hidden="true">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a>
+    <button class="menu-toggle" type="button" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="main-nav" id="primary-navigation" aria-label="Main navigation">
+      <a href="{{ url_for('home') }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{{ url_for('facilities') }}" {% if request.endpoint == 'facilities' %}aria-current="page"{% endif %}>Find care</a>
+      <a href="{{ url_for('library') }}" {% if request.endpoint in ['library', 'article'] %}aria-current="page"{% endif %}>Health library</a>
+      <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>About</a>
+      <a href="{{ url_for('medicine_access_catalogue') }}" {% if request.endpoint in ['medicine_access_catalogue', 'provider_medicine_access'] %}aria-current="page"{% endif %}>Medicine access</a>
       {% if current_user %}
-      <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else (url_for('admin_dashboard') if current_role == 'admin' else url_for('provider_dashboard')) }}">Dashboard</a>
-      {% if current_role == 'admin' %}<a href="{{ url_for('admin_dashboard') }}">Admin</a>{% elif current_role == 'provider' %}<a href="{{ url_for('provider_analytics') }}">Analytics</a><a href="{{ url_for('provider_medicine_access') }}">Medicine reports</a>{% endif %}
+      <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else (url_for('admin_dashboard') if current_role == 'admin' else url_for('provider_dashboard')) }}" {% if request.endpoint in ['patient_dashboard', 'provider_dashboard', 'admin_dashboard'] %}aria-current="page"{% endif %}>{% if current_role == 'admin' %}Administration{% else %}Dashboard{% endif %}</a>
+      {% if current_role == 'provider' %}<a href="{{ url_for('provider_analytics') }}" {% if request.endpoint == 'provider_analytics' %}aria-current="page"{% endif %}>Analytics</a><a href="{{ url_for('provider_medicine_access') }}" {% if request.endpoint == 'provider_medicine_access' %}aria-current="page"{% endif %}>Medicine reports</a>{% endif %}
       <a class="nav-cta" href="{{ url_for('logout') }}">Log out</a>
       {% else %}
-      <a href="{{ url_for('login') }}">Log in</a>
+      <a href="{{ url_for('login') }}" {% if request.endpoint == 'login' %}aria-current="page"{% endif %}>Log in</a>
       <a class="nav-cta" href="{{ url_for('register') }}">Create account</a>
       {% endif %}
       {% if request.endpoint in ['patient_dashboard', 'provider_dashboard'] %}
@@ -49,15 +52,15 @@
 </header>
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
-    <div class="flash-wrap">
+    <div class="flash-wrap" role="status">
       {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
     </div>
   {% endif %}
 {% endwith %}
-<main>{% block content %}{% endblock %}</main>
+<main id="main-content" tabindex="-1">{% block content %}{% endblock %}</main>
 <footer class="footer">
   <div class="footer-inner">
-    <div><a class="brand brand-light" href="{{ url_for('home') }}"><span class="brand-mark">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a><p>Supporting informed, connected maternal healthcare journeys.</p></div>
+    <div><a class="brand brand-light" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a><p>Supporting informed, connected maternal healthcare journeys.</p></div>
     <div><strong>Explore</strong><a href="{{ url_for('facilities') }}">Find care</a><a href="{{ url_for('library') }}">Health library</a><a href="{{ url_for('medicine_access_catalogue') }}">Medicine access</a><a href="{{ url_for('about') }}">About MamaCare</a></div>
     <div><strong>Demo portals</strong><a href="{{ url_for('patient_dashboard') }}">Patient dashboard</a><a href="{{ url_for('provider_dashboard') }}">Provider dashboard</a></div>
   </div>
