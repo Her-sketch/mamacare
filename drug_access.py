@@ -62,6 +62,25 @@ def create_medicine(conn, data):
         (data.get("access_note") or "").strip(), now, now))
     return cur.lastrowid
 
+
+def update_medicine(conn, medicine_id, data):
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise ValueError("Medicine name is required.")
+    active = 1 if str(data.get("is_active", "1")).lower() not in ("0", "false", "off") else 0
+    cur = conn.execute("""UPDATE medicines SET name=?, description=?, access_note=?,
+        is_active=?, updated_at=? WHERE id=?""",
+        (name, (data.get("description") or "").strip(),
+         (data.get("access_note") or "").strip(), active,
+         datetime.now().isoformat(timespec="seconds"), medicine_id))
+    return cur.rowcount == 1
+
+def delete_medicine(conn, medicine_id):
+    # Archive instead of deleting; stock reports and enquiries retain their history.
+    cur = conn.execute("UPDATE medicines SET is_active=0, updated_at=? WHERE id=?",
+        (datetime.now().isoformat(timespec="seconds"), medicine_id))
+    return cur.rowcount == 1
+
 def report_availability(conn, medicine_id, facility_id, availability, quantity_note="", reported_by=None):
     if availability not in ("reported_available", "reported_unavailable", "unknown"):
         raise ValueError("Availability must be reported_available, reported_unavailable or unknown.")
