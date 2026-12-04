@@ -33,8 +33,8 @@ def on_event(fn):
 def ensure_schema(conn):
     """Idempotent. Safe on old databases, so nobody has to delete mamacare.db."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(appointments)")}
-    if "patient_id" not in cols:
-        conn.execute("ALTER TABLE appointments ADD COLUMN patient_id INTEGER")
+    if "user_id" not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN user_id INTEGER")
     if "updated_at" not in cols:
         conn.execute("ALTER TABLE appointments ADD COLUMN updated_at TEXT")
     conn.execute("""CREATE TABLE IF NOT EXISTS appointment_events (
@@ -46,7 +46,7 @@ def ensure_schema(conn):
         created_at TEXT NOT NULL)""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_appt_date ON appointments(appointment_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_appt_status ON appointments(status)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_appt_patient ON appointments(patient_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_appt_patient ON appointments(user_id)")
     conn.commit()
 
 
@@ -83,7 +83,7 @@ def can_modify(appt):
     uid = session.get("user_id")
     if uid is None or _is_provider():
         return True
-    return appt["patient_id"] == uid
+    return appt["user_id"] == uid
 
 
 def facility_load(conn, facility, day, exclude_id=None):
@@ -100,7 +100,7 @@ def get_appointment(conn, appointment_id):
 
 
 # ---------------------------------------------------------------- core actions
-def create(conn, patient_id, name, contact, facility, visit_type, date_str, notes, facility_names):
+def create(conn, user_id, name, contact, facility, visit_type, date_str, notes, facility_names):
     name, contact, notes = (name or "").strip(), (contact or "").strip(), (notes or "").strip()
     if not all([name, contact, facility, visit_type, date_str]):
         return False, "Please complete all required fields.", None
@@ -118,10 +118,10 @@ def create(conn, patient_id, name, contact, facility, visit_type, date_str, note
         return False, "You already have an active request for this facility and date.", None
     if facility_load(conn, facility, iso) >= DAILY_CAPACITY:
         return False, "That facility is fully booked on this date. Please pick another day.", None
-    cur = conn.execute("""INSERT INTO appointments (patient_id, patient_name, contact, facility, visit_type,
+    cur = conn.execute("""INSERT INTO appointments (user_id, patient_name, contact, facility, visit_type,
                           appointment_date, notes, status, created_at, updated_at)
                           VALUES (?,?,?,?,?,?,?,'Pending',?,?)""",
-                       (patient_id, name, contact, facility, visit_type, iso, notes, _now(), _now()))
+                       (user_id, name, contact, facility, visit_type, iso, notes, _now(), _now()))
     log_event(conn, cur.lastrowid, "created", f"{visit_type} on {iso}")
     conn.commit()
     return True, "Your appointment request has been submitted.", cur.lastrowid
@@ -198,7 +198,7 @@ def filters_from_request(args):
 
 
 def search(conn, status=None, facility=None, date_from=None, date_to=None, q=None,
-           patient_id=None, sort="date_asc", limit=200, offset=0):
+           user_id=None, sort="date_asc", limit=200, offset=0):
     where, params = [], []
     if status in ALL_STATUSES:
         where.append("status=?"); params.append(status)
@@ -210,8 +210,8 @@ def search(conn, status=None, facility=None, date_from=None, date_to=None, q=Non
         where.append("appointment_date<=?"); params.append(date_to)
     if q:
         where.append("(patient_name LIKE ? OR contact LIKE ?)"); params += [f"%{q}%", f"%{q}%"]
-    if patient_id is not None:
-        where.append("patient_id=?"); params.append(patient_id)
+    if user_id is not None:
+        where.append("user_id=?"); params.append(user_id)
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     total = conn.execute(f"SELECT COUNT(*) FROM appointments{clause}", params).fetchone()[0]
     order = SORTS.get(sort, SORTS["date_asc"])
@@ -229,7 +229,7 @@ def status_counts(conn):
 
 
 # ---------------------------------------------------------------- routes
-def register(app, connect_db, get_facilities):
+def register(app, connect_db, get_facilities, login_required=lambda f: f):
     """Keeps the endpoint names the existing templates use: 'appointments' and 'update_status'."""
 
     def respond(ok, message, status_code, endpoint, **extra):
@@ -279,7 +279,7 @@ def register(app, connect_db, get_facilities):
         filters = filters_from_request(request.args)
         pid = session.get("user_id") if (session.get("user_id") is not None and not _is_provider()) else None
         with connect_db() as conn:
-            rows, total = search(conn, patient_id=pid, limit=request.args.get("limit", 50, type=int),
+            rows, total = search(conn, user_id=pid, limit=request.args.get("limit", 50, type=int),
                                  offset=request.args.get("offset", 0, type=int), **filters)
         return jsonify({"total": total, "items": [dict(r) for r in rows]})
 
@@ -294,9 +294,9 @@ def register(app, connect_db, get_facilities):
                                   "WHERE appointment_id=? ORDER BY id", (appointment_id,)).fetchall()
         return jsonify({"appointment": dict(appt), "events": [dict(e) for e in events]})
 
-    app.add_url_rule("/appointments", "appointments", appointments, methods=["GET", "POST"])
-    app.add_url_rule("/provider/appointment/<int:appointment_id>/status", "update_status", update_status, methods=["POST"])
-    app.add_url_rule("/appointments/<int:appointment_id>/cancel", "cancel_appointment", cancel_route, methods=["POST"])
-    app.add_url_rule("/appointments/<int:appointment_id>/reschedule", "reschedule_appointment", reschedule_route, methods=["POST"])
-    app.add_url_rule("/api/appointments", "api_appointments", api_list)
-    app.add_url_rule("/api/appointments/<int:appointment_id>", "api_appointment", api_detail)
+    app.add_url_rule("/appointments", "appointments", login_required(appointments), methods=["GET", "POST"])
+    app.add_url_rule("/provider/appointment/<int:appointment_id>/status", "update_status", login_required(update_status), methods=["POST"])
+    app.add_url_rule("/appointments/<int:appointment_id>/cancel", "cancel_appointment", login_required(cancel_route), methods=["POST"])
+    app.add_url_rule("/appointments/<int:appointment_id>/reschedule", "reschedule_appointment", login_required(reschedule_route), methods=["POST"])
+    app.add_url_rule("/api/appointments", "api_appointments", login_required(api_list))
+    app.add_url_rule("/api/appointments/<int:appointment_id>", "api_appointment", login_required(api_detail))

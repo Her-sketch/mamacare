@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Log in | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">ACCOUNT</span><h1>Log in<br>to your care.</h1><p>Welcome back. Sign in to your demo account to manage your appointments and portal access.</p></section>
+<section class="form-layout section-narrow">
+  <div class="panel form-panel">
+    <div class="panel-heading"><div><span class="eyebrow">SIGN IN</span><h2>Log in</h2></div><span class="form-step">01 / 01</span></div>
+    <form method="POST" class="appointment-form">
+      <label>Username *<input name="username" required placeholder="e.g. demo_patient"></label>
+      <label>Password *<input name="password" type="password" required></label>
+      <button class="btn btn-primary btn-full" type="submit">Log in <span>→</span></button>
+    </form>
+    <p style="font-size:11px;color:var(--muted);margin-top:12px">Demo accounts: <b>demo_patient</b>/<b>password123</b> · <b>demo_provider</b>/<b>password123</b></p>
+  </div>
+  <aside class="form-aside"><div class="aside-icon">✦</div><h3>Which portal is yours?</h3><ol><li>Patients can request appointments and track upcoming visits.</li><li>Providers can review appointment requests and update visit statuses.</li></ol><p style="font-size:10px;color:#71827d;margin-top:12px">New to MamaCare? <a href="{{ url_for('register') }}">Create an account →</a></p></aside>
+</section>
+{% endblock %}
