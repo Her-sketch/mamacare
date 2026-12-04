@@ -230,3 +230,8 @@ td small { font-size: 11px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Keyboard entry point */
+.skip-link { position: absolute; z-index: 100; top: 8px; left: 8px; padding: 11px 15px; transform: translateY(-150%); background: var(--deep); color: #fff; border-radius: 6px; font-weight: 700; }
+.skip-link:focus { transform: translateY(0); }
+#main-content:focus { outline: none; }
