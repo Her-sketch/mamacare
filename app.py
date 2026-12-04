@@ -494,6 +494,21 @@ def admin_medicines_api():
         except (ValueError, sqlite3.IntegrityError) as exc:
             return jsonify({"error": str(exc)}), 400
 
+@app.route("/api/admin/medicines/<int:medicine_id>", methods=["PUT", "PATCH", "DELETE"])
+@login_required
+@role_required("admin")
+def admin_medicine_detail(medicine_id):
+    with connect_db() as conn:
+        if request.method == "DELETE":
+            ok = drug_data.delete_medicine(conn, medicine_id)
+        else:
+            try:
+                ok = drug_data.update_medicine(conn, medicine_id, request.get_json(silent=True) or request.form)
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        conn.commit()
+    return jsonify({"success": True}) if ok else (jsonify({"error": "Medicine not found."}), 404)
+
 @app.route("/api/admin/medicine-requests/<int:request_id>", methods=["PATCH"])
 @login_required
 @role_required("admin")
