@@ -140,8 +140,8 @@ notifications (
 
 - Booking requests create a persistent in-app notification for the patient.
 - Appointment status changes create a notification; unchanged statuses do not create duplicates.
-- Notification history is available through `GET /api/notifications?contact=<contact>`.
-- Mark one as read with `POST /api/notifications/<id>/read` and mark all as read with `POST /api/notifications/read-all`; both accept a JSON `contact`.
+- Authenticated notification history is available through `GET /api/notifications`; it uses the verified `session['user_contact']` set by Role A's login flow.
+- Mark one as read with `POST /api/notifications/<id>/read` and mark all as read with `POST /api/notifications/read-all`; both use the authenticated session and accept no caller-supplied identity.
 - The in-app channel is active. Email, SMS and WhatsApp are represented as extensible delivery channels but require provider credentials/adapters before external messages can be sent.
-- The contact-scoped API is a bridge for the current demo app. Role A's authentication work must replace caller-supplied contact identity with the authenticated user's verified contact before production use.
+- The API returns HTTP 401 until Role A's login flow stores the verified user's contact in `session['user_contact']`; this avoids letting a caller read another patient's notification history by changing a query parameter.
 - Automated service tests: `python -m unittest discover -s tests -v`.
