@@ -28,7 +28,8 @@
         <label>Medicine name<input name="name" required></label><label>Description<textarea name="description"></textarea></label>
         <label>Access note<textarea name="access_note"></textarea></label><button class="btn btn-primary">Add medicine</button>
       </form>
-      {% for m in medicines %}<div class="admin-record"><b>{{ m.name }}</b><small>{{ m.description }}</small></div>{% endfor %}
+      {% for m in medicines %}<div class="admin-record"><b>{{ m.name }}</b><small>{{ m.description }} · {{ 'Active' if m.is_active else 'Archived' }}</small>
+        {% if m.is_active %}<button type="button" class="small-btn admin-delete" data-url="{{ url_for('admin_medicine_detail', medicine_id=m.id) }}">Archive</button>{% endif %}</div>{% endfor %}
     </article>
   </div>
   <article class="panel admin-panel"><h2>Medicine-access enquiries</h2>
