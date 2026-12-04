@@ -29,10 +29,19 @@ ARTICLES = [
     {"category": "Newborn care", "title": "Questions to ask about newborn care", "summary": "A starter list of topics to discuss with a qualified healthcare professional.", "body": "You may wish to ask about feeding support, routine check-ups, immunization schedules, safe sleep, and where to seek help if your baby seems unwell. Use guidance from your local healthcare team."},
 ]
 
+from contextlib import contextmanager
+
+
+@contextmanager
 def connect_db():
+    """Yield a row-aware SQLite connection and always close it afterwards."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 def login_required(f):
     @wraps(f)
