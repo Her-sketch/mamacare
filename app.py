@@ -66,12 +66,19 @@ def init_db():
         conn.commit()
 
 
+def authenticated_notification_contact():
+    """Use the verified contact stored by Role A's login flow."""
+    contact = session.get("user_contact")
+    if not contact:
+        return None
+    return str(contact).strip()
+
+
 @app.route("/api/notifications", methods=["GET"])
 def api_notifications():
-    """List a patient's notifications. Authenticated-user scoping can replace contact lookup."""
-    contact = request.args.get("contact", "").strip()
+    contact = authenticated_notification_contact()
     if not contact:
-        return jsonify({"error": "The contact query parameter is required."}), 400
+        return jsonify({"error": "Authentication is required to view notifications."}), 401
     try:
         limit = int(request.args.get("limit", 50))
     except ValueError:
@@ -88,24 +95,22 @@ def api_notifications():
 
 @app.route("/api/notifications/<int:notification_id>/read", methods=["POST"])
 def api_mark_notification_read(notification_id):
-    payload = request.get_json(silent=True) or {}
-    contact = (request.form.get("contact") or payload.get("contact") or "").strip()
+    contact = authenticated_notification_contact()
     if not contact:
-        return jsonify({"error": "The recipient contact is required."}), 400
+        return jsonify({"error": "Authentication is required to update notifications."}), 401
     with connect_db() as conn:
         marked = mark_notification_read(conn, notification_id, contact)
         conn.commit()
     if not marked:
-        return jsonify({"error": "Notification not found for this recipient."}), 404
+        return jsonify({"error": "Notification not found for this user."}), 404
     return jsonify({"success": True, "notification_id": notification_id, "is_read": True})
 
 
 @app.route("/api/notifications/read-all", methods=["POST"])
 def api_mark_all_notifications_read():
-    payload = request.get_json(silent=True) or {}
-    contact = (request.form.get("contact") or payload.get("contact") or "").strip()
+    contact = authenticated_notification_contact()
     if not contact:
-        return jsonify({"error": "The recipient contact is required."}), 400
+        return jsonify({"error": "Authentication is required to update notifications."}), 401
     with connect_db() as conn:
         updated_count = mark_all_notifications_read(conn, contact)
         conn.commit()
