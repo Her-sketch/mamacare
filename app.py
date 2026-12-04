@@ -12,7 +12,7 @@ from functools import wraps
 from flask import jsonify
 from notifications import (
     init_notifications_table, list_notifications, mark_all_notifications_read,
-    mark_notification_read, notify_appointment_booked,
+    mark_notification_read, notify_appointment_booked, notify_appointment_booked_to_providers,
     notify_appointment_proposed, notify_appointment_status_changed,
     notify_appointment_cancelled_with_suggestions, suggest_free_dates,
 )
