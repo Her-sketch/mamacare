@@ -1,75 +1,125 @@
-# MamaCare – Maternal Healthcare Access and Coordination Prototype
+# MamaCare – Backend Build Plan (Hackathon)
 
-MamaCare is a Flask web application prototype with two connected portals:
-- Patient portal: appointment requests, appointment overview, facility directory and maternal health learning resources.
-- Provider portal: appointment request overview and status updates.
+> **Rule: backend/functionality only. Do NOT touch `static/` or `templates/` (frontend).**  
+> All work happens in `app.py`, new backend modules, and the SQLite schema.
 
-The app uses SQLite and fictional demo records.
+---
 
-## 1. Requirements
-- Python 3.10 or newer
-- VS Code (recommended)
-- Internet connection for Google Fonts; the app itself runs locally without external APIs
+## 1. What already works (do not rebuild)
 
-## 2. Open the project
-Extract the ZIP file, open the `MamaCare` folder in VS Code, then open the integrated terminal.
+In `app.py`:
+- Flask app + SQLite (`mamacare.db`)
+- `init_db()` creates `appointments` table + inserts demo data on first run
+- Appointment create (`POST /appointments`), list, and status update (`POST /provider/appointment/<id>/status`)
+- Hardcoded `FACILITIES` list + `/facilities` route
+- Hardcoded `ARTICLES` list + `/library` + `/library/<id>` routes
+- Session role switch via `/choose-role/<role>` (`patient` | `provider`)
+- Patient dashboard (`/patient`): shows 5 upcoming appointments
+- Provider dashboard (`/provider`): all appointments + counts (total/pending/confirmed)
 
-## 3. Create and activate a virtual environment
+---
 
-Windows PowerShell:
+## 2. What needs to be built (6 roles, no overlap)
+
+| Role | Backend responsibility | Files to touch |
+|------|------------------------|----------------|
+| **A — Auth & Users** | Login/signup, password hashing, patient & provider user tables, session-based auth, `@login_required` decorator | New `auth.py` or routes in `app.py`; `users` table in schema |
+| **B — Appointments** | Link appointments to a patient user, cancel, reschedule, search/filter by date/status/facility | `appointments` table changes; routes in `app.py` |
+| **C — Notifications** | Email/SMS reminder on booking + status change alerts | New `notifications.py`; email/SMS provider config |
+| **D — Facility & Content** | Replace hardcoded `FACILITIES`/`ARTICLES` with DB tables + admin CRUD | New `facilities`, `articles` tables; admin routes |
+| **E — Provider Analytics** | Appointment trends, no-show rate, facility load, provider workload stats | New `analytics.py`; aggregate SQL queries |
+| **F — Track Feature** | Pick one track feature: AI risk scoring (Track 1), IoT/automated reminders (Track 2), wearable vitals input (Track 3), or drug-access tooling (Track 4) | New module; schema additions |
+
+**Owner is the only person who edits their files.** Cross-role changes go through a PR.
+
+---
+
+## 3. Exact setup steps (everyone runs this once)
+
 ```powershell
+# 1. Clone (MathewTech254 already has write access — no fork needed)
+git clone https://github.com/Her-sketch/mamacare.git
+cd mamacare
+
+# 2. Set your git identity (so commits are attributed correctly)
+git config user.name "YourGitHubUsername"
+git config user.email "you@example.com"
+
+# 3. Create virtual environment
 py -m venv venv
 .\venv\Scripts\Activate.ps1
-```
 
-If PowerShell blocks activation, you can use Command Prompt:
-```cmd
-venv\Scripts\activate.bat
-```
-
-## 4. Install dependencies
-```bash
+# 4. Install dependencies
 python -m pip install -r requirements.txt
-```
 
-## 5. Run the application
-```bash
+# 5. Run to verify it works locally
 python app.py
+# Open http://127.0.0.1:5000
 ```
 
-Open this address in your browser:
-http://127.0.0.1:5000
+---
 
-## 6. Try the demo
-- Landing page: `/`
-- Patient dashboard: `/patient`
-- Provider dashboard: `/provider`
-- Appointment request: `/appointments`
-- Facilities: `/facilities`
-- Health library: `/library`
+## 4. Git workflow (avoid conflicts)
 
-Submit an appointment from the patient side, then open the provider dashboard and update its status. Return to the patient dashboard to see the shared record.
+**Never push directly to `main`.** Everyone works on their own feature branch.
 
-The first run creates `mamacare.db` and inserts sample appointments. Delete that database file while the app is stopped if you want to reset the demo data; it will be recreated on the next run.
+```powershell
+# Start a new feature (example: Role A auth)
+git checkout main
+git pull origin main
+git checkout -b feat/auth-users   # use your role name: feat/auth, feat/appointments, etc.
 
-## Important prototype limitations
-- This is a hackathon demonstration, not a production healthcare system.
-- There is no real login or role-based access control. Patient and provider pages are demo routes and must not be used with real patient data.
-- All sample facilities, contacts and appointments are fictional.
-- Do not enter real medical or personal information.
-- Educational content is starter text and must be reviewed by qualified maternal healthcare professionals and linked to authoritative health sources before public use.
-- A real deployment would require secure authentication, authorization, encryption, audit logging, privacy review, backups, security testing and applicable regulatory approvals.
-- The Flask development server is for local testing only. Do not deploy it as-is.
-
-## Project structure
-```text
-MamaCare/
-├── app.py
-├── requirements.txt
-├── README.md
-├── mamacare.db       # created automatically on first run
-├── templates/
-└── static/
-    ├── css/style.css
-    └── js/main.js
+# Do your work, test locally, then:
+git add .
+git commit -m "feat: add user registration and login"
+git push origin feat/auth-users
 ```
+
+Then open a Pull Request on GitHub:
+- Compare: your feature branch → `main`
+- Assign one teammate to review
+- Merge only after review passes
+
+**If two people need to touch `app.py`:**
+- The person whose PR merges first wins; the other rebases:
+```powershell
+git checkout main
+git pull origin main
+git checkout feat/your-branch
+git rebase main   # or git merge main
+# resolve conflicts, then push again
+```
+
+---
+
+## 5. Database schema changes
+
+If your role adds or changes tables:
+1. Add the `CREATE TABLE IF NOT EXISTS` block to `init_db()` in `app.py`
+2. Add any seed/demo data inside the `if count == 0:` block
+3. Document the table in this README under your role section
+4. Delete `mamacare.db` locally to recreate from schema (only in development)
+
+Current schema:
+```sql
+appointments (id, patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
+```
+
+---
+
+## 6. Definition of done (per role)
+
+- [ ] Feature works locally (`python app.py` runs without errors)
+- [ ] No frontend files (`static/`, `templates/`) were modified
+- [ ] Code committed on a feature branch (not `main`)
+- [ ] Pull request opened and reviewed by one teammate
+- [ ] PR merged into `main`
+
+---
+
+## 7. Track recommendation
+
+MamaCare fits **Track 4 — Pharmaceutical Innovation and Drug Discovery** (digital tools for medicine access).  
+Optional: add **Track 1** AI risk scoring for high-risk pregnancies as Role F's feature.
+
+Decide your track in the team chat, assign Roles A–F, then start with Role A (auth) since everything else depends on users.
