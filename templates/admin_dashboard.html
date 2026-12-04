@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Administration | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">CONTENT & ACCESS CONTROL</span><h1>Administration</h1><p>Manage facility listings, educational content and the medicine-access directory.</p></section>
+<section class="section admin-workspace">
+  <p class="demo-note">Admin access is restricted to accounts provisioned by a trusted operator. Public registration cannot create administrator accounts.</p>
+  <p class="api-feedback" id="admin-feedback" aria-live="polite"></p>
+  <div class="admin-grid">
+    <article class="panel admin-panel"><h2>Facilities</h2>
+      <form data-api-form action="{{ url_for('admin_facilities_api') }}" method="post">
+        <label>Name<input name="name" required></label><label>Location<input name="location" required></label>
+        <label>Services<input name="services"></label><label>Phone<input name="phone"></label><button class="btn btn-primary">Add facility</button>
+      </form>
+      {% for f in facilities %}<div class="admin-record"><b>{{ f.name }}</b><small>{{ f.location }} · {{ 'Active' if f.is_active else 'Archived' }}</small>
+        {% if f.is_active %}<button type="button" class="small-btn admin-delete" data-url="{{ url_for('admin_facility_detail', facility_id=f.id) }}">Archive</button>{% endif %}</div>{% endfor %}
+    </article>
+    <article class="panel admin-panel"><h2>Health articles</h2>
+      <form data-api-form action="{{ url_for('admin_articles_api') }}" method="post">
+        <label>Category<input name="category" required></label><label>Title<input name="title" required></label>
+        <label>Summary<textarea name="summary" required></textarea></label><label>Body<textarea name="body" rows="4" required></textarea></label>
+        <button class="btn btn-primary">Publish article</button>
+      </form>
+      {% for a in articles %}<div class="admin-record"><b>{{ a.title }}</b><small>{{ a.category }} · {{ 'Published' if a.is_published else 'Draft' }}</small>
+        <button type="button" class="small-btn admin-delete" data-url="{{ url_for('admin_article_detail', article_id=a.id) }}">Delete</button></div>{% endfor %}
+    </article>
+    <article class="panel admin-panel"><h2>Medicine catalogue</h2>
+      <form data-api-form action="{{ url_for('admin_medicines_api') }}" method="post">
+        <label>Medicine name<input name="name" required></label><label>Description<textarea name="description"></textarea></label>
+        <label>Access note<textarea name="access_note"></textarea></label><button class="btn btn-primary">Add medicine</button>
+      </form>
+      {% for m in medicines %}<div class="admin-record"><b>{{ m.name }}</b><small>{{ m.description }} · {{ 'Active' if m.is_active else 'Archived' }}</small>
+        {% if m.is_active %}<button type="button" class="small-btn admin-delete" data-url="{{ url_for('admin_medicine_detail', medicine_id=m.id) }}">Archive</button>{% endif %}</div>{% endfor %}
+    </article>
+  </div>
+  <article class="panel admin-panel"><h2>Medicine-access enquiries</h2>
+    {% for r in requests %}<div class="admin-record"><b>{{ r.medicine }} · {{ r.facility }}</b><small>{{ r.username }} · {{ r.status }} · {{ r.created_at }}</small>
+      <form data-api-form action="{{ url_for('admin_medicine_request_status', request_id=r.id) }}" data-method="PATCH"><select name="status"><option>received</option><option>contacted</option><option>resolved</option><option>closed</option></select><button class="small-btn">Update</button></form>
+    </div>{% else %}<p>No medicine-access enquiries yet.</p>{% endfor %}
+  </article>
+</section>
+<script>
+(() => {
+ const feedback=document.getElementById('admin-feedback');
+ document.querySelectorAll('[data-api-form]').forEach(form=>form.addEventListener('submit',async event=>{
+  event.preventDefault(); const method=form.dataset.method||'POST';
+  try { const response=await fetch(form.action,{method,body:new FormData(form),headers:{'X-Requested-With':'fetch'}});
+   const data=await response.json(); if(!response.ok) throw new Error(data.error||'Request failed');
+   feedback.textContent='Saved successfully.'; window.location.reload();
+  } catch(error){feedback.textContent=error.message;}
+ }));
+ document.querySelectorAll('.admin-delete').forEach(button=>button.addEventListener('click',async()=>{
+  if(!confirm('Continue with this change?')) return;
+  try {const response=await fetch(button.dataset.url,{method:'DELETE'});const data=await response.json();if(!response.ok)throw new Error(data.error||'Request failed');window.location.reload();}
+  catch(error){feedback.textContent=error.message;}
+ }));
+})();
+</script>
+{% endblock %}

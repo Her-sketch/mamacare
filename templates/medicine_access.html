@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Medicine Access | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">TRACK 4 · ACCESS COORDINATION</span><h1>Medicine access directory</h1><p>View facility-reported availability and send an enquiry to a facility team.</p></section>
+<section class="section medicine-section">
+  <div class="notice"><span>i</span><div><b>Availability information only</b><p>Reports are supplied by facilities and may be out of date. They are not verified stock, a guarantee of supply, a prescription or medical advice. Confirm directly with the facility and consult a qualified healthcare professional before using any medicine.</p></div></div>
+  <div class="table-wrap panel"><table><thead><tr><th>Medicine</th><th>Facility</th><th>Location</th><th>Reported availability</th><th>Last report</th></tr></thead><tbody>
+  {% for row in catalogue %}<tr><td><b>{{ row.name }}</b><small>{{ row.description }}</small></td><td>{{ row.facility }}</td><td>{{ row.location }}</td><td>{{ row.availability|replace('_',' ')|title }}{% if row.quantity_note %}<small>{{ row.quantity_note }}</small>{% endif %}</td><td>{{ row.reported_at or 'No report' }}</td></tr>
+  {% else %}<tr><td colspan="5">No medicines have been added to the directory yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if current_role == 'patient' and current_user %}
+  <article class="panel access-request-panel"><h2>Ask a facility about access</h2><form method="POST" action="{{ url_for('medicine_access_request') }}">
+    <label>Medicine<select name="medicine_id" required><option value="">Choose medicine</option>{% for m in medicines %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></label>
+    <label>Facility<select name="facility_id" required><option value="">Choose facility</option>{% for f in facilities %}<option value="{{ f.id }}">{{ f.name }} — {{ f.location }}</option>{% endfor %}</select></label>
+    <label>Message (optional)<textarea name="note" maxlength="500" placeholder="Ask about availability or how to contact the facility"></textarea></label>
+    <button class="btn btn-primary" type="submit">Send access enquiry</button>
+  </form></article>
+  {% elif not current_user %}<p><a class="btn btn-primary" href="{{ url_for('login') }}">Log in to send an enquiry</a></p>{% endif %}
+</section>
+{% endblock %}

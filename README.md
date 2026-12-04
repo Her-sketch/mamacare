@@ -124,6 +124,38 @@ Optional: add **Track 1** AI risk scoring for high-risk pregnancies as Role F's 
 Decide your track in the team chat, assign Roles A–F, then start with Role A (auth) since everything else depends on users.
 
 
+### Role D — Facility & Content
+
+Implemented in `facilities.py` with SQLite-backed `facilities` and `articles` tables.
+
+- The public facility directory, home page and appointment facility selector read active facility records from SQLite; hardcoded facility and article lists have been removed from `app.py`.
+- Health library and article detail pages use database IDs rather than list positions.
+- Admin-only JSON CRUD endpoints are available at `/api/admin/facilities`, `/api/admin/facilities/<id>`, `/api/admin/articles` and `/api/admin/articles/<id>`.
+- Facility deletion archives a facility instead of deleting it, preserving historical appointment references. Article deletion removes the article.
+- The `/admin` workspace is restricted to accounts whose role is provisioned as `admin`. Public signup cannot create admin accounts; a trusted operator must promote a designated account in the users table.
+
+### Role E — Provider Analytics
+
+Implemented in `analytics.py` and exposed at `/provider/analytics`.
+
+- Appointment trends by day, status totals, facility workload and a no-show rate are calculated with aggregate SQL queries.
+- No-show rate is calculated as no-show appointments divided by completed plus no-show appointments; the denominator is displayed.
+- Provider workload counts appointments and status updates for which the signed-in provider appears as the actor in `appointment_events`. Unassigned work is not attributed to a provider.
+- Analytics are operational summaries, not clinical risk scores or predictions.
+
+### Role F — Track 4: Medicine Access Coordination
+
+Implemented in `drug_access.py` with `medicines`, `medicine_stock_reports` and `medicine_access_requests` tables.
+
+- Public medicine-access directory displays facility-reported availability and the time of the latest report.
+- Patients can submit an access enquiry for a listed medicine and facility; providers can record facility availability reports.
+- Admins can maintain the medicine catalogue and update enquiry status through protected API endpoints.
+- Availability is explicitly labelled as reported, not verified stock or a guarantee of supply. This feature does not prescribe, dispense or recommend medicines.
+- Patient enquiries are linked to the authenticated user ID; request creation does not accept a caller-supplied patient identity.
+
+Tests for the D/E/F service modules: `python -m unittest tests.test_roles_def -v` (or run the full suite with `python -m unittest discover -s tests -v`).
+
+
 ### Role C — Notifications (Hosea)
 
 Implemented in `notifications.py` and integrated with appointment creation/status updates in `app.py`.

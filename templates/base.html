@@ -22,8 +22,10 @@
       <a href="{{ url_for('facilities') }}">Find care</a>
       <a href="{{ url_for('library') }}">Health library</a>
       <a href="{{ url_for('about') }}">About</a>
+      <a href="{{ url_for('medicine_access_catalogue') }}">Medicine access</a>
       {% if current_user %}
-      <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else url_for('provider_dashboard') }}">Dashboard</a>
+      <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else (url_for('admin_dashboard') if current_role == 'admin' else url_for('provider_dashboard')) }}">Dashboard</a>
+      {% if current_role == 'admin' %}<a href="{{ url_for('admin_dashboard') }}">Admin</a>{% elif current_role == 'provider' %}<a href="{{ url_for('provider_analytics') }}">Analytics</a><a href="{{ url_for('provider_medicine_access') }}">Medicine reports</a>{% endif %}
       <a class="nav-cta" href="{{ url_for('logout') }}">Log out</a>
       {% else %}
       <a href="{{ url_for('login') }}">Log in</a>
@@ -56,7 +58,7 @@
 <footer class="footer">
   <div class="footer-inner">
     <div><a class="brand brand-light" href="{{ url_for('home') }}"><span class="brand-mark">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a><p>Supporting informed, connected maternal healthcare journeys.</p></div>
-    <div><strong>Explore</strong><a href="{{ url_for('facilities') }}">Find care</a><a href="{{ url_for('library') }}">Health library</a><a href="{{ url_for('about') }}">About MamaCare</a></div>
+    <div><strong>Explore</strong><a href="{{ url_for('facilities') }}">Find care</a><a href="{{ url_for('library') }}">Health library</a><a href="{{ url_for('medicine_access_catalogue') }}">Medicine access</a><a href="{{ url_for('about') }}">About MamaCare</a></div>
     <div><strong>Demo portals</strong><a href="{{ url_for('patient_dashboard') }}">Patient dashboard</a><a href="{{ url_for('provider_dashboard') }}">Provider dashboard</a></div>
   </div>
   <div class="footer-bottom">© 2026 MamaCare Prototype · Demonstration platform using fictional data</div>
