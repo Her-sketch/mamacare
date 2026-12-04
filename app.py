@@ -1,15 +1,14 @@
 from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for, flash, session
+from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 from pathlib import Path
+from functools import wraps
 
 from flask import jsonify
 from notifications import (
-    init_notifications_table,
-    list_notifications,
-    mark_all_notifications_read,
-    mark_notification_read,
-    notify_appointment_booked,
+    init_notifications_table, list_notifications, mark_all_notifications_read,
+    mark_notification_read, notify_appointment_booked,
     notify_appointment_status_changed,
 )
 
@@ -35,11 +34,45 @@ def connect_db():
     conn.row_factory = sqlite3.Row
     return conn
 
+def login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if "user_id" not in session:
+            flash("Please log in to continue.", "error")
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+    return decorated
+
+def role_required(role):
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            if "user_id" not in session:
+                flash("Please log in to continue.", "error")
+                return redirect(url_for("login"))
+            if session.get("role") != role:
+                flash("You do not have access to that page.", "error")
+                return redirect(url_for("home"))
+            return f(*args, **kwargs)
+        return decorated
+    return decorator
+
 def init_db():
     with connect_db() as conn:
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'patient',
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
                 patient_name TEXT NOT NULL,
                 contact TEXT NOT NULL,
                 facility TEXT NOT NULL,
@@ -47,31 +80,50 @@ def init_db():
                 appointment_date TEXT NOT NULL,
                 notes TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'Pending',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(appointments)").fetchall()]
+        if "user_id" not in columns:
+            conn.execute("ALTER TABLE appointments ADD COLUMN user_id INTEGER")
         init_notifications_table(conn)
+
+        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if count == 0:
+            demo_users = [
+                ("demo_patient", "patient@example.test", generate_password_hash("password123"), "patient"),
+                ("demo_provider", "provider@example.test", generate_password_hash("password123"), "provider"),
+            ]
+            for u in demo_users:
+                conn.execute("INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (*u, datetime.now().isoformat(timespec="minutes")))
+        demo_patient = conn.execute("SELECT id FROM users WHERE role='patient' ORDER BY id LIMIT 1").fetchone()
+        if demo_patient:
+            conn.execute("UPDATE appointments SET user_id=? WHERE user_id IS NULL", (demo_patient[0],))
+
         count = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         if count == 0:
+            patient_row = conn.execute("SELECT id FROM users WHERE role='patient' LIMIT 1").fetchone()
+            patient_id = patient_row[0] if patient_row else None
             demo = [
-                ("Amina Demo", "amina@example.test", FACILITIES[0]["name"], "Antenatal visit", "2026-12-08", "Routine appointment request", "Pending"),
-                ("Grace Sample", "grace@example.test", FACILITIES[1]["name"], "Postnatal visit", "2026-12-10", "Follow-up discussion", "Confirmed"),
-                ("Lydia Example", "lydia@example.test", FACILITIES[2]["name"], "Antenatal visit", "2026-12-12", "First visit", "Pending"),
+                (patient_id, "Amina Demo", "amina@example.test", FACILITIES[0]["name"], "Antenatal visit", "2026-12-08", "Routine appointment request", "Pending"),
+                (patient_id, "Grace Sample", "grace@example.test", FACILITIES[1]["name"], "Postnatal visit", "2026-12-10", "Follow-up discussion", "Confirmed"),
+                (patient_id, "Lydia Example", "lydia@example.test", FACILITIES[2]["name"], "Antenatal visit", "2026-12-12", "First visit", "Pending"),
             ]
             for row in demo:
                 conn.execute("""INSERT INTO appointments
-                    (patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (user_id, patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (*row, datetime.now().isoformat(timespec="minutes")))
         conn.commit()
 
 
+
 def authenticated_notification_contact():
-    """Use the verified contact stored by Role A's login flow."""
+    """Return the contact bound to the authenticated account session."""
     contact = session.get("user_contact")
-    if not contact:
-        return None
-    return str(contact).strip()
+    return str(contact).strip() if contact else None
 
 
 @app.route("/api/notifications", methods=["GET"])
@@ -117,31 +169,98 @@ def api_mark_all_notifications_read():
     return jsonify({"success": True, "updated_count": updated_count})
 
 
+def notification_recipient_appointment(conn, appointment):
+    """Use the authenticated account email rather than a form-supplied contact."""
+    record = dict(appointment)
+    user_id = record.get("user_id")
+    if user_id:
+        user = conn.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()
+        if user:
+            record["contact"] = user["email"]
+    return record
+
 @app.context_processor
 def inject_globals():
-    return {"current_role": session.get("role", "patient")}
+    return {"current_role": session.get("role", "patient"), "current_user": session.get("username")}
 
 @app.route("/")
 def home():
     return render_template("index.html", facilities=FACILITIES)
 
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        role = request.form.get("role", "patient")
+        if role not in ("patient", "provider"):
+            role = "patient"
+        if not all([username, email, password]):
+            flash("All fields are required.", "error")
+            return redirect(url_for("register"))
+        try:
+            with connect_db() as conn:
+                conn.execute("INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (username, email, generate_password_hash(password), role, datetime.now().isoformat(timespec="minutes")))
+                conn.commit()
+            flash("Account created successfully. Please log in.", "success")
+            return redirect(url_for("login"))
+        except sqlite3.IntegrityError:
+            flash("Username or email already exists.", "error")
+            return redirect(url_for("register"))
+    return render_template("register.html")
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+        with connect_db() as conn:
+            user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session.clear()
+            session["user_id"] = user["id"]
+            session["username"] = user["username"]
+            session["role"] = user["role"]
+            session["user_contact"] = user["email"]
+            flash(f"Welcome back, {user['username']}!", "success")
+            return redirect(url_for("patient_dashboard" if user["role"] == "patient" else "provider_dashboard"))
+        flash("Invalid username or password.", "error")
+        return redirect(url_for("login"))
+    return render_template("login.html")
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have been logged out.", "info")
+    return redirect(url_for("home"))
+
 @app.route("/choose-role/<role>")
 def choose_role(role):
-    if role not in ("patient", "provider"):
-        role = "patient"
-    session["role"] = role
-    return redirect(url_for("patient_dashboard" if role == "patient" else "provider_dashboard"))
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+    return redirect(url_for("patient_dashboard" if session.get("role") == "patient" else "provider_dashboard"))
 
 @app.route("/patient")
+@login_required
 def patient_dashboard():
+    if session.get("role") != "patient":
+        flash("Patient access only.", "error")
+        return redirect(url_for("provider_dashboard"))
     with connect_db() as conn:
         appointments = conn.execute(
-            "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
+            "SELECT * FROM appointments WHERE user_id=? ORDER BY appointment_date ASC, id DESC",
+            (session["user_id"],)
         ).fetchall()
     return render_template("patient_dashboard.html", appointments=appointments[:5])
 
 @app.route("/provider")
+@login_required
 def provider_dashboard():
+    if session.get("role") != "provider":
+        flash("Provider access only.", "error")
+        return redirect(url_for("patient_dashboard"))
     with connect_db() as conn:
         appointments = conn.execute(
             "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
@@ -152,6 +271,7 @@ def provider_dashboard():
     return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed)
 
 @app.route("/appointments", methods=["GET", "POST"])
+@login_required
 def appointments():
     if request.method == "POST":
         patient_name = request.form.get("patient_name", "").strip()
@@ -181,13 +301,11 @@ def appointments():
 
         with connect_db() as conn:
             cursor = conn.execute("""INSERT INTO appointments
-                (patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)""",
-                (patient_name, contact, facility, visit_type, appointment_date, notes, datetime.now().isoformat(timespec="minutes")))
-            appointment = conn.execute(
-                "SELECT * FROM appointments WHERE id = ?", (cursor.lastrowid,)
-            ).fetchone()
-            notify_appointment_booked(conn, appointment)
+                (user_id, patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', ?)""",
+                (session["user_id"], patient_name, contact, facility, visit_type, appointment_date, notes, datetime.now().isoformat(timespec="minutes")))
+            appointment = conn.execute("SELECT * FROM appointments WHERE id = ?", (cursor.lastrowid,)).fetchone()
+            notify_appointment_booked(conn, notification_recipient_appointment(conn, appointment))
             conn.commit()
         flash("Your demo appointment request has been submitted.", "success")
         return redirect(url_for("patient_dashboard"))
@@ -195,25 +313,27 @@ def appointments():
     return render_template("appointments.html", facilities=FACILITIES)
 
 @app.route("/provider/appointment/<int:appointment_id>/status", methods=["POST"])
+@login_required
 def update_status(appointment_id):
+    if session.get("role") != "provider":
+        flash("Provider access only.", "error")
+        return redirect(url_for("home"))
     status = request.form.get("status")
     if status not in ("Pending", "Confirmed", "Reschedule requested", "Completed"):
         flash("That status is not valid.", "error")
     else:
         with connect_db() as conn:
-            appointment = conn.execute(
-                "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
-            ).fetchone()
+            appointment = conn.execute("SELECT * FROM appointments WHERE id = ?", (appointment_id,)).fetchone()
             if appointment is None:
                 flash("Appointment not found.", "error")
                 return redirect(url_for("provider_dashboard"))
             old_status = appointment["status"]
             if old_status != status:
                 conn.execute("UPDATE appointments SET status=? WHERE id=?", (status, appointment_id))
-                updated_appointment = conn.execute(
-                    "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
-                ).fetchone()
-                notify_appointment_status_changed(conn, updated_appointment, old_status, status)
+                updated = conn.execute("SELECT * FROM appointments WHERE id = ?", (appointment_id,)).fetchone()
+                notify_appointment_status_changed(
+                    conn, notification_recipient_appointment(conn, updated), old_status, status
+                )
                 conn.commit()
         flash("Appointment status updated.", "success")
     return redirect(url_for("provider_dashboard"))
