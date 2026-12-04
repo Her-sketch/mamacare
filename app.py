@@ -282,7 +282,7 @@ def login():
             session["role"] = user["role"]
             session["user_contact"] = user["email"]
             flash(f"Welcome back, {user['username']}!", "success")
-            return redirect(url_for("patient_dashboard" if user["role"] == "patient" else "provider_dashboard"))
+            return redirect(url_for({"patient": "patient_dashboard", "provider": "provider_dashboard", "admin": "admin_dashboard"}.get(user["role"], "home")))
         flash("Invalid username or password.", "error")
         return redirect(url_for("login"))
     return render_template("login.html")
@@ -297,7 +297,7 @@ def logout():
 def choose_role(role):
     if "user_id" not in session:
         return redirect(url_for("login"))
-    return redirect(url_for("patient_dashboard" if session.get("role") == "patient" else "provider_dashboard"))
+    return redirect(url_for({"patient": "patient_dashboard", "provider": "provider_dashboard", "admin": "admin_dashboard"}.get(session.get("role"), "home")))
 
 
 @app.route("/patient")
