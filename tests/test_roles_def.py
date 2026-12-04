@@ -76,7 +76,7 @@ class RoleFDatabaseTests(unittest.TestCase):
             self.conn, self.medicine_id, self.facility_id, "reported_available", "Demo report", 1
         )
         rows = drug_access.catalogue(self.conn)
-        row = next(item for item in rows if item["facility_id"] == self.facility_id)
+        row = next(item for item in rows if item["id"] == self.medicine_id and item["facility_id"] == self.facility_id)
         self.assertEqual(row["availability"], "reported_available")
         self.assertEqual(row["quantity_note"], "Demo report")
 
