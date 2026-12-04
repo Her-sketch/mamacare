@@ -22,12 +22,14 @@ SORTS = {
     "status": "status ASC, appointment_date ASC",
 }
 
-_listeners = []  # Role C (notifications) can subscribe: appointments.on_event(fn)
+_listeners = []  # Role C (notifications) subscribes with: appointments.on_event(fn)  where fn(conn, payload)
 
 
 def on_event(fn):
+    """fn(conn, payload) runs inside the same transaction, right after the change.
+    payload keys: appointment_id, event ('created'|'status'|'cancelled'|'rescheduled'), detail,
+    plus old_status/new_status (and old_date/new_date for reschedules) where relevant."""
     _listeners.append(fn)
-
 
 # ---------------------------------------------------------------- schema
 def ensure_schema(conn):
@@ -54,18 +56,16 @@ def _now():
     return datetime.now().isoformat(timespec="minutes")
 
 
-def log_event(conn, appointment_id, event, detail=""):
+def log_event(conn, appointment_id, event, detail="", **extra):
     actor = f"{session.get('role', 'anon')}:{session.get('user_id', '-')}"
     conn.execute("INSERT INTO appointment_events (appointment_id, event, detail, actor, created_at) VALUES (?,?,?,?,?)",
                  (appointment_id, event, detail, actor, _now()))
-    payload = {"appointment_id": appointment_id, "event": event, "detail": detail}
+    payload = {"appointment_id": appointment_id, "event": event, "detail": detail, **extra}
     for fn in _listeners:
         try:
-            fn(payload)
+            fn(conn, payload)
         except Exception as exc:  # a broken listener must never break booking
             print("appointment listener error:", exc)
-
-
 # ---------------------------------------------------------------- helpers
 def parse_date(value):
     try:
@@ -139,7 +139,8 @@ def cancel(conn, appointment_id, reason=""):
     if day and day < date.today():
         return False, "Past appointments cannot be cancelled.", 409
     conn.execute("UPDATE appointments SET status='Cancelled', updated_at=? WHERE id=?", (_now(), appointment_id))
-    log_event(conn, appointment_id, "cancelled", (reason or "").strip()[:200])
+    log_event(conn, appointment_id, "cancelled", (reason or "").strip()[:200],
+              old_status=appt["status"], new_status="Cancelled")
     conn.commit()
     return True, "Appointment cancelled.", 200
 
@@ -164,7 +165,8 @@ def reschedule(conn, appointment_id, new_date_str):
         return False, "That facility is fully booked on this date.", 409
     conn.execute("UPDATE appointments SET appointment_date=?, status='Pending', updated_at=? WHERE id=?",
                  (iso, _now(), appointment_id))
-    log_event(conn, appointment_id, "rescheduled", f"{appt['appointment_date']} -> {iso}")
+    log_event(conn, appointment_id, "rescheduled", f"{appt['appointment_date']} -> {iso}",
+              old_date=appt["appointment_date"], new_date=iso)
     conn.commit()
     return True, "Appointment rescheduled. It is awaiting provider confirmation.", 200
 
@@ -180,7 +182,8 @@ def set_status(conn, appointment_id, new_status):
     if new_status not in TRANSITIONS[appt["status"]]:
         return False, f"Cannot change from {appt['status']} to {new_status}.", 409
     conn.execute("UPDATE appointments SET status=?, updated_at=? WHERE id=?", (new_status, _now(), appointment_id))
-    log_event(conn, appointment_id, "status", f"{appt['status']} -> {new_status}")
+    log_event(conn, appointment_id, "status", f"{appt['status']} -> {new_status}",
+              old_status=appt["status"], new_status=new_status)
     conn.commit()
     return True, "Appointment status updated.", 200
 
