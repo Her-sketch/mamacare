@@ -3,6 +3,16 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 import sqlite3
 from pathlib import Path
 
+from flask import jsonify
+from notifications import (
+    init_notifications_table,
+    list_notifications,
+    mark_all_notifications_read,
+    mark_notification_read,
+    notify_appointment_booked,
+    notify_appointment_status_changed,
+)
+
 app = Flask(__name__)
 app.secret_key = "change-this-demo-secret-before-deployment"
 DB_PATH = Path(__file__).with_name("mamacare.db")
@@ -40,6 +50,7 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        init_notifications_table(conn)
         count = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         if count == 0:
             demo = [
@@ -53,6 +64,53 @@ def init_db():
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (*row, datetime.now().isoformat(timespec="minutes")))
         conn.commit()
+
+
+@app.route("/api/notifications", methods=["GET"])
+def api_notifications():
+    """List a patient's notifications. Authenticated-user scoping can replace contact lookup."""
+    contact = request.args.get("contact", "").strip()
+    if not contact:
+        return jsonify({"error": "The contact query parameter is required."}), 400
+    try:
+        limit = int(request.args.get("limit", 50))
+    except ValueError:
+        return jsonify({"error": "limit must be an integer."}), 400
+    unread_only = request.args.get("unread_only", "false").lower() in ("1", "true", "yes")
+    with connect_db() as conn:
+        items = list_notifications(conn, contact, limit=limit, unread_only=unread_only)
+        unread_count = conn.execute(
+            "SELECT COUNT(*) FROM notifications WHERE recipient_contact = ? AND is_read = 0",
+            (contact,),
+        ).fetchone()[0]
+    return jsonify({"notifications": items, "unread_count": unread_count})
+
+
+@app.route("/api/notifications/<int:notification_id>/read", methods=["POST"])
+def api_mark_notification_read(notification_id):
+    payload = request.get_json(silent=True) or {}
+    contact = (request.form.get("contact") or payload.get("contact") or "").strip()
+    if not contact:
+        return jsonify({"error": "The recipient contact is required."}), 400
+    with connect_db() as conn:
+        marked = mark_notification_read(conn, notification_id, contact)
+        conn.commit()
+    if not marked:
+        return jsonify({"error": "Notification not found for this recipient."}), 404
+    return jsonify({"success": True, "notification_id": notification_id, "is_read": True})
+
+
+@app.route("/api/notifications/read-all", methods=["POST"])
+def api_mark_all_notifications_read():
+    payload = request.get_json(silent=True) or {}
+    contact = (request.form.get("contact") or payload.get("contact") or "").strip()
+    if not contact:
+        return jsonify({"error": "The recipient contact is required."}), 400
+    with connect_db() as conn:
+        updated_count = mark_all_notifications_read(conn, contact)
+        conn.commit()
+    return jsonify({"success": True, "updated_count": updated_count})
+
 
 @app.context_processor
 def inject_globals():
@@ -117,10 +175,14 @@ def appointments():
             return redirect(url_for("appointments"))
 
         with connect_db() as conn:
-            conn.execute("""INSERT INTO appointments
+            cursor = conn.execute("""INSERT INTO appointments
                 (patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)""",
                 (patient_name, contact, facility, visit_type, appointment_date, notes, datetime.now().isoformat(timespec="minutes")))
+            appointment = conn.execute(
+                "SELECT * FROM appointments WHERE id = ?", (cursor.lastrowid,)
+            ).fetchone()
+            notify_appointment_booked(conn, appointment)
             conn.commit()
         flash("Your demo appointment request has been submitted.", "success")
         return redirect(url_for("patient_dashboard"))
@@ -134,8 +196,20 @@ def update_status(appointment_id):
         flash("That status is not valid.", "error")
     else:
         with connect_db() as conn:
-            conn.execute("UPDATE appointments SET status=? WHERE id=?", (status, appointment_id))
-            conn.commit()
+            appointment = conn.execute(
+                "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
+            ).fetchone()
+            if appointment is None:
+                flash("Appointment not found.", "error")
+                return redirect(url_for("provider_dashboard"))
+            old_status = appointment["status"]
+            if old_status != status:
+                conn.execute("UPDATE appointments SET status=? WHERE id=?", (status, appointment_id))
+                updated_appointment = conn.execute(
+                    "SELECT * FROM appointments WHERE id = ?", (appointment_id,)
+                ).fetchone()
+                notify_appointment_status_changed(conn, updated_appointment, old_status, status)
+                conn.commit()
         flash("Appointment status updated.", "success")
     return redirect(url_for("provider_dashboard"))
 
