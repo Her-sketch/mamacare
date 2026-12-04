@@ -28,3 +28,17 @@
 .notification-item button{position:absolute;right:7px;top:10px;border:0;background:transparent;color:var(--teal);font-size:9px;font-weight:800;cursor:pointer}
 .notification-item button:disabled{display:none}
 @media(max-width:680px){.notification-area{justify-content:center;margin:7px 0}.notification-panel{position:fixed;top:70px;right:10px;max-height:calc(100vh - 90px)}.notification-trigger{width:100%;justify-content:center}}
+
+.status-cancelled{background:#f1f1f1;color:#7a7a7a}
+.status-no-show{background:#fdecec;color:#b23b3b}
+.filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.filter-bar input,.filter-bar select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;background:#fff;color:var(--ink)}
+.filter-bar input[type=search]{min-width:200px;flex:1}
+.filter-clear{font-size:12px;color:var(--teal);font-weight:700;padding:0 6px}
+.row-actions{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.row-actions form{display:flex;gap:5px;align-items:center;margin:0}
+.row-actions input[type=date]{border:1px solid var(--line);border-radius:6px;padding:6px;font-size:11px}
+.resched summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--teal);padding:7px 9px;border:1px solid #d6e3df;border-radius:6px;list-style:none}
+.resched[open] summary{margin-bottom:6px}
+.small-btn-danger{background:#b23b3b}
+.list-link{margin:14px 0 0;font-size:12px}
