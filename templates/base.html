@@ -25,7 +25,7 @@
       <a href="{{ url_for('facilities') }}" {% if request.endpoint == 'facilities' %}aria-current="page"{% endif %}>Find care</a>
       <a href="{{ url_for('library') }}" {% if request.endpoint in ['library', 'article'] %}aria-current="page"{% endif %}>Health library</a>
       <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>About</a>
-      <a href="{{ url_for('medicine_access_catalogue') }}" {% if request.endpoint in ['medicine_access_catalogue', 'provider_medicine_access'] %}aria-current="page"{% endif %}>Medicine access</a>
+      <a href="{{ url_for('medicine_access_catalogue') }}" {% if request.endpoint == 'medicine_access_catalogue' %}aria-current="page"{% endif %}>Medicine access</a>
       {% if current_user %}
       <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else (url_for('admin_dashboard') if current_role == 'admin' else url_for('provider_dashboard')) }}" {% if request.endpoint in ['patient_dashboard', 'provider_dashboard', 'admin_dashboard'] %}aria-current="page"{% endif %}>{% if current_role == 'admin' %}Administration{% else %}Dashboard{% endif %}</a>
       {% if current_role == 'provider' %}<a href="{{ url_for('provider_analytics') }}" {% if request.endpoint == 'provider_analytics' %}aria-current="page"{% endif %}>Analytics</a><a href="{{ url_for('provider_medicine_access') }}" {% if request.endpoint == 'provider_medicine_access' %}aria-current="page"{% endif %}>Medicine reports</a>{% endif %}
