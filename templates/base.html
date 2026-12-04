@@ -22,7 +22,13 @@
       <a href="{{ url_for('facilities') }}">Find care</a>
       <a href="{{ url_for('library') }}">Health library</a>
       <a href="{{ url_for('about') }}">About</a>
-      <a class="nav-cta" href="{{ url_for('appointments') }}">Request appointment</a>
+      {% if current_user %}
+      <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else url_for('provider_dashboard') }}">Dashboard</a>
+      <a class="nav-cta" href="{{ url_for('logout') }}">Log out</a>
+      {% else %}
+      <a href="{{ url_for('login') }}">Log in</a>
+      <a class="nav-cta" href="{{ url_for('register') }}">Create account</a>
+      {% endif %}
       {% if request.endpoint in ['patient_dashboard', 'provider_dashboard'] %}
       <div class="notification-area" data-notifications-root>
         <button class="notification-trigger" type="button" aria-label="Open notifications" aria-expanded="false" aria-controls="notification-panel">
