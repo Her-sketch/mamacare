@@ -3,6 +3,9 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 import appointments as appts
+import facilities as facility_data
+import analytics as analytics_data
+import drug_access as drug_data
 from pathlib import Path
 from functools import wraps
 
@@ -17,18 +20,6 @@ app = Flask(__name__)
 app.secret_key = "change-this-demo-secret-before-deployment"
 DB_PATH = Path(__file__).with_name("mamacare.db")
 
-FACILITIES = [
-    {"name": "Meru Demo Maternal Clinic", "location": "Meru Town", "services": "Antenatal care, postnatal care", "phone": "0700 000 001"},
-    {"name": "Green Valley Community Health Centre", "location": "Imenti", "services": "Maternal health education, clinic visits", "phone": "0700 000 002"},
-    {"name": "Sunrise Family Health Centre", "location": "North Imenti", "services": "Antenatal appointments, newborn care", "phone": "0700 000 003"},
-]
-
-ARTICLES = [
-    {"category": "Antenatal care", "title": "Preparing for an antenatal visit", "summary": "A practical checklist of questions and information to discuss with your healthcare professional.", "body": "Before a routine antenatal visit, consider writing down questions, noting any changes you want to discuss, and bringing the information your clinic has asked you to bring. Your healthcare professional can explain which checks are appropriate for you and when your next visit should be."},
-    {"category": "Birth preparation", "title": "Planning for birth with your care team", "summary": "Topics you may wish to discuss when preparing for birth.", "body": "Ask your care team about where to go when labour begins, who to contact, transport options, what to bring, and how your support person can help. Plans can change, so follow advice from your qualified care team."},
-    {"category": "Postnatal care", "title": "Keeping up with postnatal visits", "summary": "Why follow-up appointments and questions matter after birth.", "body": "Postnatal care supports the health and wellbeing of the mother and baby. Ask your healthcare professional which follow-up visits are recommended, what support is available, and who to contact if you have concerns."},
-    {"category": "Newborn care", "title": "Questions to ask about newborn care", "summary": "A starter list of topics to discuss with a qualified healthcare professional.", "body": "You may wish to ask about feeding support, routine check-ups, immunization schedules, safe sleep, and where to seek help if your baby seems unwell. Use guidance from your local healthcare team."},
-]
 
 from contextlib import contextmanager
 
@@ -117,6 +108,8 @@ def init_db():
         if "user_id" not in columns:
             conn.execute("ALTER TABLE appointments ADD COLUMN user_id INTEGER")
         init_notifications_table(conn)
+        facility_data.init_db(conn)
+        drug_data.init_schema(conn)
 
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if count == 0:
@@ -158,9 +151,9 @@ def init_db():
             patient_row = conn.execute("SELECT id FROM users WHERE role='patient' LIMIT 1").fetchone()
             patient_id = patient_row[0] if patient_row else None
             demo = [
-                (patient_id, "Amina Demo", "amina@example.test", FACILITIES[0]["name"], "Antenatal visit", "2026-12-08", "Routine appointment request", "Pending"),
-                (patient_id, "Grace Sample", "grace@example.test", FACILITIES[1]["name"], "Postnatal visit", "2026-12-10", "Follow-up discussion", "Confirmed"),
-                (patient_id, "Lydia Example", "lydia@example.test", FACILITIES[2]["name"], "Antenatal visit", "2026-12-12", "First visit", "Pending"),
+                (patient_id, "Amina Demo", "amina@example.test", facility_data.list_facilities(conn)[0]["name"], "Antenatal visit", "2026-12-08", "Routine appointment request", "Pending"),
+                (patient_id, "Grace Sample", "grace@example.test", facility_data.list_facilities(conn)[1]["name"], "Postnatal visit", "2026-12-10", "Follow-up discussion", "Confirmed"),
+                (patient_id, "Lydia Example", "lydia@example.test", facility_data.list_facilities(conn)[2]["name"], "Antenatal visit", "2026-12-12", "First visit", "Pending"),
             ]
             for row in demo:
                 conn.execute("""INSERT INTO appointments
@@ -240,7 +233,9 @@ def inject_globals():
 
 @app.route("/")
 def home():
-    return render_template("index.html", facilities=FACILITIES)
+    with connect_db() as conn:
+        facilities = facility_data.list_facilities(conn)
+    return render_template("index.html", facilities=facilities)
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
@@ -332,26 +327,202 @@ def provider_dashboard():
         counts = appts.status_counts(conn)
     return render_template("provider_dashboard.html", appointments=appointments, profile=profile,
                            total=counts["total"], pending=counts["Pending"], confirmed=counts["Confirmed"],
-                           filters=appts.filters_from_request(request.args), facilities=FACILITIES,
+                           filters=appts.filters_from_request(request.args), facilities=facility_data.list_facilities(conn),
                            statuses=appts.ALL_STATUSES, transitions=appts.TRANSITIONS)
 
 @app.route("/facilities")
 def facilities():
-    return render_template("facilities.html", facilities=FACILITIES)
+    with connect_db() as conn:
+        facilities = facility_data.list_facilities(conn)
+    return render_template("facilities.html", facilities=facilities)
 
 @app.route("/library")
 def library():
-    return render_template("library.html", articles=ARTICLES)
+    with connect_db() as conn:
+        articles = facility_data.list_articles(conn)
+    return render_template("library.html", articles=articles)
 
 @app.route("/library/<int:article_id>")
 def article(article_id):
-    if article_id < 1 or article_id > len(ARTICLES):
+    with connect_db() as conn:
+        selected = facility_data.get_article(conn, article_id)
+    if not selected:
         return redirect(url_for("library"))
-    return render_template("article.html", article=ARTICLES[article_id - 1])
+    return render_template("article.html", article=selected)
 
 @app.route("/about")
 def about():
     return render_template("about.html")
+
+# Role D: database-backed facility and health-content administration.
+# Admin accounts must be provisioned by a trusted operator; public signup cannot create admins.
+@app.route("/admin")
+@login_required
+@role_required("admin")
+def admin_dashboard():
+    with connect_db() as conn:
+        return render_template("admin_dashboard.html",
+            facilities=facility_data.list_facilities(conn, active_only=False),
+            articles=facility_data.list_articles(conn, published_only=False),
+            medicines=drug_data.list_medicines(conn, active_only=False),
+            requests=drug_data.list_access_requests(conn))
+
+@app.route("/api/admin/facilities", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def admin_facilities_api():
+    with connect_db() as conn:
+        if request.method == "GET":
+            return jsonify({"items": facility_data.list_facilities(conn, active_only=False)})
+        try:
+            ident = facility_data.create_facility(conn, request.get_json(silent=True) or request.form)
+            conn.commit()
+            return jsonify({"id": ident}), 201
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
+@app.route("/api/admin/facilities/<int:facility_id>", methods=["PUT", "PATCH", "DELETE"])
+@login_required
+@role_required("admin")
+def admin_facility_detail(facility_id):
+    with connect_db() as conn:
+        if request.method == "DELETE":
+            ok = facility_data.delete_facility(conn, facility_id)
+        else:
+            try:
+                ok = facility_data.update_facility(conn, facility_id, request.get_json(silent=True) or request.form)
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        conn.commit()
+    return jsonify({"success": True}) if ok else (jsonify({"error": "Facility not found."}), 404)
+
+@app.route("/api/admin/articles", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def admin_articles_api():
+    with connect_db() as conn:
+        if request.method == "GET":
+            return jsonify({"items": facility_data.list_articles(conn, published_only=False)})
+        try:
+            ident = facility_data.create_article(conn, request.get_json(silent=True) or request.form)
+            conn.commit()
+            return jsonify({"id": ident}), 201
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
+@app.route("/api/admin/articles/<int:article_id>", methods=["PUT", "PATCH", "DELETE"])
+@login_required
+@role_required("admin")
+def admin_article_detail(article_id):
+    with connect_db() as conn:
+        if request.method == "DELETE":
+            ok = facility_data.delete_article(conn, article_id)
+        else:
+            try:
+                ok = facility_data.update_article(conn, article_id, request.get_json(silent=True) or request.form)
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        conn.commit()
+    return jsonify({"success": True}) if ok else (jsonify({"error": "Article not found."}), 404)
+
+# Role E: provider analytics, calculated with aggregate SQL.
+@app.route("/provider/analytics")
+@login_required
+@role_required("provider")
+def provider_analytics():
+    with connect_db() as conn:
+        metrics = analytics_data.provider_analytics(conn, session["user_id"],
+            days=request.args.get("days", 30, type=int))
+    return render_template("provider_analytics.html", metrics=metrics)
+
+# Role F / Track 4: medicine access coordination, not prescribing or dispensing.
+@app.route("/medicine-access")
+def medicine_access_catalogue():
+    with connect_db() as conn:
+        catalogue = drug_data.catalogue(conn)
+        medicines = drug_data.list_medicines(conn)
+        facilities = facility_data.list_facilities(conn)
+    return render_template("medicine_access.html", catalogue=catalogue,
+                           medicines=medicines, facilities=facilities)
+
+@app.route("/medicine-access/request", methods=["POST"])
+@login_required
+@role_required("patient")
+def medicine_access_request():
+    data = request.form
+    try:
+        with connect_db() as conn:
+            drug_data.create_access_request(conn, int(data.get("medicine_id", "")),
+                int(data.get("facility_id", "")), session["user_id"], data.get("note", ""))
+            conn.commit()
+        flash("Your medicine-access enquiry has been sent to the facility team.", "success")
+    except (ValueError, TypeError) as exc:
+        flash(str(exc) or "Please select a valid medicine and facility.", "error")
+    return redirect(url_for("medicine_access_catalogue"))
+
+@app.route("/provider/medicine-access", methods=["GET", "POST"])
+@login_required
+@role_required("provider")
+def provider_medicine_access():
+    with connect_db() as conn:
+        if request.method == "POST":
+            data = request.form
+            try:
+                drug_data.report_availability(conn, int(data.get("medicine_id", "")),
+                    int(data.get("facility_id", "")), data.get("availability", "unknown"),
+                    data.get("quantity_note", ""), session["user_id"])
+                conn.commit()
+                flash("Facility-reported availability saved.", "success")
+            except (ValueError, TypeError) as exc:
+                flash(str(exc) or "Could not save the availability report.", "error")
+        return render_template("provider_medicine_access.html",
+            medicines=drug_data.list_medicines(conn),
+            facilities=facility_data.list_facilities(conn),
+            requests=drug_data.list_access_requests(conn))
+
+@app.route("/api/admin/medicines", methods=["GET", "POST"])
+@login_required
+@role_required("admin")
+def admin_medicines_api():
+    with connect_db() as conn:
+        if request.method == "GET":
+            return jsonify({"items": drug_data.list_medicines(conn, active_only=False)})
+        try:
+            ident = drug_data.create_medicine(conn, request.get_json(silent=True) or request.form)
+            conn.commit()
+            return jsonify({"id": ident}), 201
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
+@app.route("/api/admin/medicine-requests/<int:request_id>", methods=["PATCH"])
+@login_required
+@role_required("admin")
+def admin_medicine_request_status(request_id):
+    data = request.get_json(silent=True) or request.form
+    try:
+        with connect_db() as conn:
+            ok = drug_data.update_request_status(conn, request_id, data.get("status", ""))
+            conn.commit()
+        return jsonify({"success": True}) if ok else (jsonify({"error": "Request not found."}), 404)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+@app.route("/api/admin/medicine-stock", methods=["POST"])
+@login_required
+@role_required("admin")
+def admin_medicine_stock():
+    data = request.get_json(silent=True) or request.form
+    try:
+        with connect_db() as conn:
+            ident = drug_data.report_availability(conn, int(data.get("medicine_id", "")),
+                int(data.get("facility_id", "")), data.get("availability", "unknown"),
+                data.get("quantity_note", ""), session["user_id"])
+            conn.commit()
+        return jsonify({"id": ident}), 201
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
 
 def send_appointment_notifications(conn, payload):
     """Role C hook: turns appointment events into notifications (same transaction as the change)."""
@@ -369,7 +540,11 @@ def send_appointment_notifications(conn, payload):
 appts.on_event(send_appointment_notifications)
 
 # Role B: appointment routes (/appointments, status, cancel, reschedule, /api/appointments)
-appts.register(app, connect_db, lambda: FACILITIES, login_required=login_required)
+def get_active_facilities():
+    with connect_db() as conn:
+        return facility_data.list_facilities(conn)
+
+appts.register(app, connect_db, get_active_facilities, login_required=login_required)
 
 if __name__ == "__main__":
     init_db()
