@@ -79,6 +79,23 @@ def init_db():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER UNIQUE NOT NULL,
+                full_name TEXT NOT NULL,
+                phone TEXT DEFAULT '',
+                date_of_birth TEXT DEFAULT '',
+                address TEXT DEFAULT '',
+                due_date TEXT DEFAULT '',
+                blood_type TEXT DEFAULT '',
+                emergency_contact TEXT DEFAULT '',
+                emergency_phone TEXT DEFAULT '',
+                avatar_initial TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER,
@@ -101,15 +118,37 @@ def init_db():
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if count == 0:
             demo_users = [
-                ("demo_patient", "patient@example.test", generate_password_hash("password123"), "patient"),
-                ("demo_provider", "provider@example.test", generate_password_hash("password123"), "provider"),
+                ("demo_patient", "patient@example.test", generate_password_hash("password123"), "patient", "Amina Demo", "0700 000 001", "1992-03-14", "Meru Town, Kenya", "2026-08-15", "O+", "John Demo", "0700 000 002"),
+                ("demo_provider", "provider@example.test", generate_password_hash("password123"), "provider", "Dr. Care Team Demo", "0700 000 010", "1985-06-20", "Meru Demo Maternal Clinic, Meru Town", "", "A-", "Clinic Reception", "0700 000 011"),
             ]
             for u in demo_users:
                 conn.execute("INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (*u, datetime.now().isoformat(timespec="minutes")))
+                    (u[0], u[1], u[2], u[3], datetime.now().isoformat(timespec="minutes")))
+                new_user = conn.execute("SELECT id FROM users WHERE username=?", (u[0],)).fetchone()
+                conn.execute("""INSERT INTO user_profiles
+                    (user_id, full_name, phone, date_of_birth, address, due_date, blood_type, emergency_contact, emergency_phone, avatar_initial, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (new_user[0], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[4][0].upper(), datetime.now().isoformat(timespec="minutes")))
         demo_patient = conn.execute("SELECT id FROM users WHERE role='patient' ORDER BY id LIMIT 1").fetchone()
         if demo_patient:
             conn.execute("UPDATE appointments SET user_id=? WHERE user_id IS NULL", (demo_patient[0],))
+
+        # Backfill profiles for users created before this migration
+        demo_profile_names = {
+            "demo_patient": "Amina Demo",
+            "demo_provider": "Dr. Care Team Demo",
+        }
+        users_without_profile = conn.execute("""
+            SELECT u.id, u.username FROM users u
+            LEFT JOIN user_profiles p ON p.user_id = u.id
+            WHERE p.id IS NULL
+        """).fetchall()
+        for row in users_without_profile:
+            full = demo_profile_names.get(row["username"], row["username"])
+            conn.execute("""INSERT INTO user_profiles
+                (user_id, full_name, phone, date_of_birth, address, due_date, blood_type, emergency_contact, emergency_phone, avatar_initial, created_at)
+                VALUES (?, ?, '', '', '', '', '', '', '', ?, ?)""",
+                (row["id"], full, full[0].upper(), datetime.now().isoformat(timespec="minutes")))
 
         count = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         if count == 0:
@@ -190,7 +229,11 @@ def notification_recipient_appointment(conn, appointment):
 
 @app.context_processor
 def inject_globals():
-    return {"current_role": session.get("role", "patient"), "current_user": session.get("username")}
+    profile = None
+    if "user_id" in session:
+        with connect_db() as conn:
+            profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
+    return {"current_role": session.get("role", "patient"), "current_user": session.get("username"), "current_profile": profile}
 
 @app.route("/")
 def home():
@@ -208,10 +251,17 @@ def register():
         if not all([username, email, password]):
             flash("All fields are required.", "error")
             return redirect(url_for("register"))
+        full_name = request.form.get("full_name", "").strip() or username
+        phone = request.form.get("phone", "").strip()
         try:
             with connect_db() as conn:
                 conn.execute("INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
                     (username, email, generate_password_hash(password), role, datetime.now().isoformat(timespec="minutes")))
+                new_user = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+                conn.execute("""INSERT INTO user_profiles
+                    (user_id, full_name, phone, date_of_birth, address, due_date, blood_type, emergency_contact, emergency_phone, avatar_initial, created_at)
+                    VALUES (?, ?, ?, '', '', '', '', '', '', ?, ?)""",
+                    (new_user[0], full_name, phone, full_name[0].upper() if full_name else username[0].upper(), datetime.now().isoformat(timespec="minutes")))
                 conn.commit()
             flash("Account created successfully. Please log in.", "success")
             return redirect(url_for("login"))
@@ -258,11 +308,12 @@ def patient_dashboard():
         flash("Patient access only.", "error")
         return redirect(url_for("provider_dashboard"))
     with connect_db() as conn:
+        profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
         appointments = conn.execute(
             "SELECT * FROM appointments WHERE user_id=? ORDER BY appointment_date ASC, id DESC",
             (session["user_id"],)
         ).fetchall()
-    return render_template("patient_dashboard.html", appointments=appointments[:5])
+    return render_template("patient_dashboard.html", appointments=appointments[:5], profile=profile)
 
 @app.route("/provider")
 @login_required
@@ -271,13 +322,14 @@ def provider_dashboard():
         flash("Provider access only.", "error")
         return redirect(url_for("patient_dashboard"))
     with connect_db() as conn:
+        profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
         appointments = conn.execute(
             "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
         ).fetchall()
         total = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         pending = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Pending'").fetchone()[0]
         confirmed = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmed'").fetchone()[0]
-    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed)
+    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed, profile=profile)
 
 @app.route("/appointments", methods=["GET", "POST"])
 @login_required
