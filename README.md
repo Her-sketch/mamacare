@@ -123,3 +123,25 @@ MamaCare fits **Track 4 — Pharmaceutical Innovation and Drug Discovery** (digi
 Optional: add **Track 1** AI risk scoring for high-risk pregnancies as Role F's feature.
 
 Decide your track in the team chat, assign Roles A–F, then start with Role A (auth) since everything else depends on users.
+
+
+### Role C — Notifications (Hosea)
+
+Implemented in `notifications.py` and integrated with appointment creation/status updates in `app.py`.
+
+Notification storage:
+```sql
+notifications (
+  id, appointment_id, recipient_name, recipient_contact, event_type,
+  title, message, channel, delivery_status, is_read, created_at,
+  read_at, delivered_at, provider_message_id
+)
+```
+
+- Booking requests create a persistent in-app notification for the patient.
+- Appointment status changes create a notification; unchanged statuses do not create duplicates.
+- Notification history is available through `GET /api/notifications?contact=<contact>`.
+- Mark one as read with `POST /api/notifications/<id>/read` and mark all as read with `POST /api/notifications/read-all`; both accept a JSON `contact`.
+- The in-app channel is active. Email, SMS and WhatsApp are represented as extensible delivery channels but require provider credentials/adapters before external messages can be sent.
+- The contact-scoped API is a bridge for the current demo app. Role A's authentication work must replace caller-supplied contact identity with the authenticated user's verified contact before production use.
+- Automated service tests: `python -m unittest discover -s tests -v`.
