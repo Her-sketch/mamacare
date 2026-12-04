@@ -23,8 +23,9 @@
     <div class="content-grid">
       <section class="panel appointments-panel"><div class="panel-heading"><div><span class="eyebrow">YOUR SCHEDULE</span><h2>Recent appointments</h2></div><a href="{{ url_for('appointments') }}">＋ New request</a></div>
         {% if appointments %}
-          <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
+          <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th><th>PROPOSAL</th><th>ACTIONS</th></tr></thead><tbody>
           {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td>
+            <td>{% if item.proposal_status == 'pending' and item.proposed_date %}<b>Proposed: {{ item.proposed_date }}</b>{% if item.appointment_time %} at {{ item.appointment_time }}{% endif %}<br><form method="POST" action="{{ url_for('accept_appointment', appointment_id=item.id) }}" style="display:inline"><button class="small-btn" type="submit">Accept</button></form> <form method="POST" action="{{ url_for('reject_appointment', appointment_id=item.id) }}" style="display:inline"><button class="small-btn small-btn-danger" type="submit">Reject</button></form>{% elif item.proposal_status == 'rejected' and item.proposed_date %}<small>Rejected {{ item.proposed_date }}</small>{% if suggestions.get(item.id) %}<br><small>Suggested: {% for s in suggestions[item.id] %}<span class="suggestion-chip">{{ s }}</span> {% endfor %}</small>{% endif %}{% else %}<small>&mdash;</small>{% endif %}</td>
             <td>{% if item.status in ['Pending', 'Confirmed', 'Reschedule requested'] %}
               <div class="row-actions">
                 <details class="resched"><summary>Reschedule</summary>

@@ -3,7 +3,7 @@
 The in-app channel works immediately. Email, SMS and WhatsApp adapters can be
 added later without changing the notification history or appointment hooks.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 import sqlite3
 
 SUPPORTED_CHANNELS = {"in_app", "email", "sms", "whatsapp"}
@@ -69,6 +69,90 @@ def notify_appointment_booked(conn, appointment):
                  f"{appointment['facility']} on {appointment['appointment_date']} "
                  "has been received and is awaiting confirmation.")
     )
+
+
+def notify_appointment_booked_to_providers(conn, appointment):
+    """Notify providers at the same facility when a new appointment request is booked."""
+    rows = conn.execute("""
+        SELECT u.email, COALESCE(p.full_name, u.username) AS name
+        FROM users u
+        LEFT JOIN user_profiles p ON p.user_id = u.id
+        WHERE u.role = 'provider'
+          AND p.facility = ?
+    """, (appointment["facility"],)).fetchall()
+    created = []
+    for row in rows:
+        created.append(create_notification(
+            conn, appointment_id=appointment["id"],
+            recipient_name=row["name"],
+            recipient_contact=row["email"],
+            event_type="appointment_booked",
+            title="New appointment request",
+            message=(f"{appointment['patient_name']} requested a "
+                     f"{appointment['visit_type'].lower()} at "
+                     f"{appointment['facility']} on "
+                     f"{appointment['appointment_date']}."),
+        ))
+    return created
+
+
+def notify_appointment_proposed(conn, appointment):
+    """Notify the patient that their care team proposed a new date and time."""
+    time_part = f" at {appointment['appointment_time']}" if appointment.get('appointment_time') else ""
+    return create_notification(
+        conn, appointment_id=appointment["id"],
+        recipient_name=appointment["patient_name"],
+        recipient_contact=appointment["contact"],
+        event_type="appointment_proposed",
+        title="Appointment date proposed",
+        message=(f"Your care team proposed "
+                 f"{appointment['proposed_date']}{time_part} for your "
+                 f"{appointment['visit_type'].lower()} at "
+                 f"{appointment['facility']}. Please review and accept or "
+                 "reject the proposal."),
+    )
+
+
+def notify_appointment_cancelled_with_suggestions(conn, appointment, suggestions):
+    """Notify the patient that their proposed appointment was declined."""
+    suggestion_text = ", ".join(suggestions) if suggestions else "none available"
+    return create_notification(
+        conn, appointment_id=appointment["id"],
+        recipient_name=appointment["patient_name"],
+        recipient_contact=appointment["contact"],
+        event_type="appointment_cancelled",
+        title="Appointment declined",
+        message=(f"Your care team could not confirm "
+                 f"{appointment['proposed_date']} for your "
+                 f"{appointment['visit_type'].lower()} at "
+                 f"{appointment['facility']}. Available alternative "
+                 f"dates: {suggestion_text}."),
+    )
+
+
+def suggest_free_dates(conn, facility, requested_date, count=3, horizon_days=14):
+    """Suggest upcoming dates for a facility with no confirmed appointment clash."""
+    try:
+        start = datetime.strptime(requested_date, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return []
+    taken = set()
+    for row in conn.execute("""
+        SELECT appointment_date FROM appointments
+        WHERE facility = ? AND status != 'Cancelled' AND appointment_date >= ?
+    """, (facility, requested_date)).fetchall():
+        taken.add(row["appointment_date"])
+
+    today = datetime.now().date()
+    d = start
+    suggestions = []
+    limit = start + timedelta(days=horizon_days)
+    while len(suggestions) < count and d <= limit:
+        ds = d.isoformat()
+        if ds not in taken:
+            suggestions.append(ds)
+        d += timedelta(days=1)
+    return suggestions
 
 
 def notify_appointment_status_changed(conn, appointment, old_status, new_status):
