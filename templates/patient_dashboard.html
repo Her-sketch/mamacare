@@ -23,13 +23,23 @@
       <section class="panel appointments-panel"><div class="panel-heading"><div><span class="eyebrow">YOUR SCHEDULE</span><h2>Recent appointments</h2></div><a href="{{ url_for('appointments') }}">＋ New request</a></div>
         {% if appointments %}
           <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
-          {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td><td>
-            {% if item.status in ['Pending', 'Confirmed'] %}
+          {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}{% if item.appointment_time %} <small>at {{ item.appointment_time }}</small>{% endif %}{% if item.proposed_date and item.proposal_status == 'pending' %}<br><small style="color:#a855f7;"><b>Proposed:</b> {{ item.proposed_date }}{% if item.appointment_time %} at {{ item.appointment_time }}{% endif %}</small>{% endif %}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td><td>
+            {% if item.proposal_status == 'pending' and item.proposed_date %}
+              <form method="POST" action="{{ url_for('accept_appointment', appointment_id=item.id) }}" style="display:inline;"><button class="small-btn" type="submit">Accept</button></form>
+              <form method="POST" action="{{ url_for('reject_appointment', appointment_id=item.id) }}" style="display:inline;" onsubmit="return confirm('Reject this proposed date?');"><button class="small-btn btn-danger" type="submit">Reject</button></form>
+            {% elif item.status in ['Pending', 'Confirmed'] %}
               <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=item.id) }}" style="display:inline;" onsubmit="return confirm('Cancel this appointment?');"><button class="small-btn btn-danger" type="submit">Cancel</button></form>
               <form method="POST" action="{{ url_for('reschedule_appointment', appointment_id=item.id) }}" style="display:inline;" onsubmit="return confirm('Request reschedule? Provider will update the date.');"><button class="small-btn" type="submit">Reschedule</button></form>
             {% endif %}
           </td></tr>{% endfor %}
           </tbody></table></div>
+          {% for item in appointments if item.proposal_status == 'rejected' and suggestions.get(item.id) %}
+            <div class="proposal-suggestions" style="margin-top:.75rem;padding:.75rem;border:1px solid #e9d5ff;border-radius:.5rem;background:#faf5ff;">
+              <b>Alternative dates for {{ item.facility }}:</b>
+              {% for d in suggestions.get(item.id) %}<span class="suggestion-chip" style="display:inline-block;margin:.2rem;padding:.15rem .5rem;border-radius:999px;background:#f3e8ff;color:#7e22ce;font-size:.85rem;">{{ d }}</span>{% endfor %}
+              <br><small>Ask your provider to propose one of these dates.</small>
+            </div>
+          {% endfor %}
         {% else %}<div class="empty-state">No appointment requests yet. <a href="{{ url_for('appointments') }}">Request your first visit.</a></div>{% endif %}
       </section>
       <section class="panel quick-panel"><div class="panel-heading"><div><span class="eyebrow">QUICK ACCESS</span><h2>Helpful next steps</h2></div></div>
