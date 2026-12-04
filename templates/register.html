@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Create account | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">JOIN MAMACARE</span><h1>Create<br>your account.</h1><p>Set up your demo profile so you can book appointments, view visit status and keep your care journey organized.</p></section>
+<section class="form-layout section-narrow">
+  <div class="panel form-panel">
+    <div class="panel-heading"><div><span class="eyebrow">SIGN UP</span><h2>Create account</h2></div><span class="form-step">01 / 01</span></div>
+    <form method="POST" class="appointment-form">
+      <div class="form-row"><label>Full name *<input name="username" required placeholder="e.g. Amina Demo"></label><label>Email *<input name="email" type="email" required placeholder="e.g. amina@example.test"></label></div>
+      <label>Password *<input name="password" type="password" required placeholder="At least 6 characters"></label>
+      <label>Account role *<select name="role"><option value="patient">Patient / mother</option><option value="provider">Healthcare team / provider</option></select></label>
+      <div class="privacy-note"><span>♧</span><p><b>Demo reminder</b><br>This is a hackathon prototype using fictional data. Use example names and contact details only. Do not enter real medical or personal information.</p></div>
+      <button class="btn btn-primary btn-full" type="submit">Create account <span>→</span></button>
+    </form>
+    <p style="font-size:11px;color:var(--muted);margin-top:12px">Already have an account? <a href="{{ url_for('login') }}">Log in →</a></p>
+  </div>
+  <aside class="form-aside"><div class="aside-icon">♡</div><h3>What you can do</h3><ol><li>Request appointments with your preferred facility and visit type.</li><li>Track appointment status updates from your care team.</li><li>Explore the health library and facility directory.</li></ol><a class="text-link" href="{{ url_for('appointments') }}">Request a demo visit →</a></aside>
+</section>
+{% endblock %}
