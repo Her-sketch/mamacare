@@ -1,0 +1,163 @@
+/* MamaCare warm maternal-care theme. Loaded after refined-ui.css. */
+:root {
+  --teal: #75475f;
+  --deep: #573247;
+  --mint: #f4e8e8;
+  --mint2: #faf2ef;
+  --pink: #c47a78;
+  --ink: #352a31;
+  --muted: #75666d;
+  --line: #e8dadd;
+  --white: #fffdfa;
+  --shadow: 0 18px 44px rgba(87, 50, 71, .10);
+  --paper: #fffbf8;
+  --mama-plum: #573247;
+  --mama-berry: #75475f;
+  --mama-rose: #c47a78;
+  --mama-blush: #f4e8e8;
+  --mama-cream: #fffbf8;
+  --mama-lilac: #efebf1;
+  --mama-sage: #7e8b7d;
+}
+body, .dashboard-shell { background: var(--mama-cream); color: var(--ink); }
+.site-header { background: rgba(255,251,248,.97); border-bottom-color: var(--line); }
+.brand, .main-nav { color: var(--mama-plum); }
+.brand-mark, .nav-cta, .btn-primary { background: var(--mama-plum); }
+.brand-accent, .home-hero h1 em, .home-feature-number { color: var(--mama-rose); }
+.brand small { color: #7e6b75; }
+.main-nav a:not(.nav-cta):hover, .main-nav a[aria-current="page"] { color: var(--mama-plum); border-bottom-color: var(--mama-rose); }
+.menu-toggle span { background: var(--mama-plum); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline-color: var(--mama-rose); }
+.skip-link { background: var(--mama-plum); }
+.btn-primary:hover { background: #75475f; box-shadow: 0 8px 18px rgba(87,50,71,.16); }
+.btn-outline { border-color: #cbb7c0; color: var(--mama-plum); }
+.btn-outline:hover { border-color: var(--mama-plum); background: #f8eeee; }
+.btn-white { color: var(--mama-plum); }
+.eyebrow { color: #80566a; }
+.page-hero { background: #f5e9e8; }
+.page-hero p, .section-heading p { color: #6e6068; }
+.section-soft { background: #faf1ee; }
+.patient-card, .home-audience.patient { background: #f4e6e5; }
+.provider-card, .home-audience.provider { background: #efebf1; }
+.audience-card p, .feature-card p, .facility-content p, .article-card p,
+.home-hero-copy, .home-audience p, .home-feature p { color: #6e6068; }
+.feature-card:hover, .facility-card:hover, .article-card:hover { border-color: #d6bdc8; box-shadow: var(--shadow); }
+.cta-band, .footer { background: #402735; }
+.dashboard-shell { background: #f8f2ef; }
+.sidebar { background: #f4e9e8; }
+.side-link[aria-current="page"], .side-link.active { background: #ead8dd; color: var(--mama-plum); }
+.stat-card, .panel, .access-request-panel { border-color: var(--line); }
+.stat-card { background: #fffdfa; }
+.panel { background: #fffdfa; }
+.facility-art { background: #f0e9ef; color: var(--mama-plum); }
+.article-card { background: #fffdfa; border-color: var(--line); }
+.notice, .medical-disclaimer, .privacy-note { background: #f7eeee; border-color: #ead8dc; }
+.home-hero-note-mark { border-color: #d8bdc6; color: var(--mama-plum); }
+.home-proof-item { border-color: var(--line); }
+.home-proof-item strong, .home-section-heading h2, .home-audience h3, .home-feature h3 { color: var(--mama-plum); }
+.home-audience-kicker { color: #80566a; }
+.home-feature-list { border-color: #e7dadd; }
+.home-feature + .home-feature { border-color: #e7dadd; }
+.home-feature a { color: var(--mama-berry); }
+.home-final-cta { background: var(--mama-plum); }
+.home-final-cta .eyebrow { color: #e7cbd2; }
+.home-final-cta p { color: #f0dfe3; }
+.main-nav { color: #5f4654; }
+@media (max-width: 1080px) {
+  .main-nav { background: var(--mama-cream); border-bottom-color: var(--line); }
+  .main-nav a:not(.nav-cta):hover, .main-nav a[aria-current="page"] { background: #f4e6e5; }
+}
+.home-photo-panel {
+  position: relative;
+  min-height: 500px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #ead9dc;
+  border-radius: 12px 38px 12px 12px;
+  background: #eadde0;
+  box-shadow: 0 22px 54px rgba(87,50,71,.12);
+}
+.home-photo-panel img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 34%;
+}
+.home-photo-kicker {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  padding: 10px 13px;
+  border-radius: 4px;
+  background: rgba(255,251,248,.94);
+  color: var(--mama-plum);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+.home-photo-caption {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 17px 18px;
+  background: rgba(255,251,248,.96);
+  border-left: 3px solid var(--mama-rose);
+}
+.home-photo-caption strong {
+  display: block;
+  color: var(--mama-plum);
+  font: 700 16px Manrope, sans-serif;
+}
+.home-photo-caption span {
+  display: block;
+  margin-top: 4px;
+  color: #75666d;
+  font-size: 11px;
+}
+.home-photo-credit {
+  flex: 0 0 auto;
+  color: #76596a;
+  font-size: 10px;
+  text-decoration: underline;
+}
+.home-pathway {
+  padding: clamp(44px,6vw,72px) clamp(20px,4vw,48px);
+  background: #f7efed;
+}
+.home-pathway-inner { max-width: 1224px; margin: 0 auto; }
+.home-pathway-heading { max-width: 650px; margin-bottom: 28px; }
+.home-pathway-heading h2 {
+  margin: 10px 0;
+  color: var(--mama-plum);
+  font: 800 clamp(28px,3.4vw,40px)/1.12 Manrope, sans-serif;
+  letter-spacing: -1.4px;
+}
+.home-pathway-heading p { color: #75666d; font-size: 14px; line-height: 1.7; }
+.home-pathway-steps {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 1px solid #e5d4d8;
+  border-bottom: 1px solid #e5d4d8;
+}
+.home-pathway-steps li { min-height: 155px; padding: 22px 24px 24px 0; }
+.home-pathway-steps li + li { padding-left: 24px; border-left: 1px solid #e5d4d8; }
+.home-pathway-steps span { color: var(--mama-rose); font: 800 12px Manrope; letter-spacing: 1px; }
+.home-pathway-steps h3 { margin: 12px 0 6px; color: var(--mama-plum); font: 700 18px Manrope; }
+.home-pathway-steps p { max-width: 320px; margin: 0; color: #75666d; font-size: 13px; line-height: 1.65; }
+@media (max-width: 760px) {
+  .home-photo-panel { min-height: 430px; border-radius: 10px 28px 10px 10px; }
+  .home-photo-caption { left: 12px; right: 12px; bottom: 12px; padding: 13px; align-items: flex-start; flex-direction: column; gap: 7px; }
+  .home-pathway-steps { grid-template-columns: 1fr; }
+  .home-pathway-steps li { min-height: 0; padding: 18px 0; }
+  .home-pathway-steps li + li { padding-left: 0; border-left: 0; border-top: 1px solid #e5d4d8; }
+}
