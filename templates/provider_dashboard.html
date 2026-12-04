@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Provider Dashboard | MamaCare{% endblock %}
+{% block content %}
+<section class="dashboard-shell provider-shell">
+  <aside class="sidebar">
+    <div class="side-user"><div class="user-avatar provider-avatar">HC</div><div><b>Care Team Demo</b><small>Provider portal · Demo</small></div></div>
+    <span class="side-label">WORKSPACE</span>
+    <a class="side-link active" href="{{ url_for('provider_dashboard') }}">▦ <span>Overview</span></a>
+    <a class="side-link" href="{{ url_for('provider_dashboard') }}#requests">◷ <span>Appointment requests</span></a>
+    <a class="side-link" href="{{ url_for('facilities') }}">⌖ <span>Facilities</span></a>
+    <a class="side-link" href="{{ url_for('library') }}">▤ <span>Health resources</span></a>
+    <div class="side-help provider-help"><span>✚</span><b>Provider workspace</b><p>Use this demo to review requests and update appointment statuses.</p><a href="{{ url_for('about') }}">About the prototype →</a></div>
+  </aside>
+  <div class="dashboard-main">
+    <div class="dash-top"><div><span class="eyebrow">HEALTHCARE PROVIDER PORTAL</span><h1>Good morning, Care Team</h1><p>Review appointment requests and coordinate your demo schedule.</p></div><span class="date-chip">● Demo workspace</span></div>
+    <div class="stats-grid provider-stats">
+      <div class="stat-card"><span>Total requests</span><b>{{ total }}</b><small>All demo appointments</small><i>▦</i></div>
+      <div class="stat-card"><span>Pending review</span><b>{{ pending }}</b><small>Awaiting an update</small><i>◷</i></div>
+      <div class="stat-card"><span>Confirmed</span><b>{{ confirmed }}</b><small>Appointment requests confirmed</small><i>✓</i></div>
+    </div>
+    <section class="panel provider-table-panel" id="requests">
+      <div class="panel-heading"><div><span class="eyebrow">APPOINTMENT MANAGEMENT</span><h2>Appointment requests</h2><p class="panel-subtitle">Review a request and update its demo status.</p></div><span class="count-pill">{{ total }} records</span></div>
+      <div class="table-wrap"><table class="provider-table"><thead><tr><th>PATIENT</th><th>VISIT TYPE</th><th>DATE</th><th>FACILITY</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>
+      {% for item in appointments %}
+      <tr><td><b>{{ item.patient_name }}</b><small>{{ item.contact }}</small></td><td>{{ item.visit_type }}</td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td><td><form class="status-form" method="POST" action="{{ url_for('update_status', appointment_id=item.id) }}"><select name="status" aria-label="Update status for {{ item.patient_name }}"><option {% if item.status=='Pending' %}selected{% endif %}>Pending</option><option {% if item.status=='Confirmed' %}selected{% endif %}>Confirmed</option><option {% if item.status=='Reschedule requested' %}selected{% endif %}>Reschedule requested</option><option {% if item.status=='Completed' %}selected{% endif %}>Completed</option></select><button class="small-btn" type="submit">Save</button></form></td></tr>
+      {% endfor %}
+      </tbody></table></div>
+      <p class="demo-note">All records shown are fictional sample data. Do not enter real patient information into this prototype.</p>
+    </section>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Patient Dashboard | MamaCare{% endblock %}
+{% block content %}
+<section class="dashboard-shell">
+  <aside class="sidebar">
+    <div class="side-user"><div class="user-avatar">AD</div><div><b>Amina Demo</b><small>Patient portal · Demo</small></div></div>
+    <span class="side-label">MENU</span>
+    <a class="side-link active" href="{{ url_for('patient_dashboard') }}">▦ <span>Overview</span></a>
+    <a class="side-link" href="{{ url_for('appointments') }}">＋ <span>Request appointment</span></a>
+    <a class="side-link" href="{{ url_for('facilities') }}">⌖ <span>Find care</span></a>
+    <a class="side-link" href="{{ url_for('library') }}">▤ <span>Health library</span></a>
+    <div class="side-help"><span>♡</span><b>Need help preparing?</b><p>Write down questions to discuss with your healthcare professional.</p><a href="{{ url_for('library') }}">Explore resources →</a></div>
+  </aside>
+  <div class="dashboard-main">
+    <div class="dash-top"><div><span class="eyebrow">PATIENT PORTAL</span><h1>Good morning, Amina <span>✦</span></h1><p>Here's an overview of your demo care activity.</p></div><a class="btn btn-primary" href="{{ url_for('appointments') }}">＋ Request appointment</a></div>
+    <div class="notice"><span>♡</span><div><b>Your care, your pace</b><p>MamaCare helps you organize visits and find learning resources. Always discuss personal care questions with your healthcare professional.</p></div></div>
+    <div class="stats-grid">
+      <div class="stat-card"><span>Upcoming appointments</span><b>{{ appointments|selectattr('status', 'equalto', 'Confirmed')|list|length }}</b><small>Confirmed in this demo</small><i>▦</i></div>
+      <div class="stat-card"><span>Requests in progress</span><b>{{ appointments|selectattr('status', 'equalto', 'Pending')|list|length }}</b><small>Awaiting provider review</small><i>◷</i></div>
+      <div class="stat-card"><span>Learning resources</span><b>04</b><small>Topics available to explore</small><i>▤</i></div>
+    </div>
+    <div class="content-grid">
+      <section class="panel appointments-panel"><div class="panel-heading"><div><span class="eyebrow">YOUR SCHEDULE</span><h2>Recent appointments</h2></div><a href="{{ url_for('appointments') }}">＋ New request</a></div>
+        {% if appointments %}
+          <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th></tr></thead><tbody>
+          {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td></tr>{% endfor %}
+          </tbody></table></div>
+        {% else %}<div class="empty-state">No appointment requests yet. <a href="{{ url_for('appointments') }}">Request your first visit.</a></div>{% endif %}
+      </section>
+      <section class="panel quick-panel"><div class="panel-heading"><div><span class="eyebrow">QUICK ACCESS</span><h2>Helpful next steps</h2></div></div>
+        <a class="quick-link" href="{{ url_for('facilities') }}"><span>⌖</span><div><b>Find a facility</b><small>Explore sample care locations</small></div><i>→</i></a>
+        <a class="quick-link" href="{{ url_for('library') }}"><span>♡</span><div><b>Visit health library</b><small>Read maternal health topics</small></div><i>→</i></a>
+        <a class="quick-link" href="{{ url_for('appointments') }}"><span>▦</span><div><b>Request a visit</b><small>Send a request to a clinic</small></div><i>→</i></a>
+      </section>
+    </div>
+    <p class="demo-note">Demo account and sample records only. This is not a medical record or clinical advice service.</p>
+  </div>
+</section>
+{% endblock %}

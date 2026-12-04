@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="MamaCare maternal healthcare access and coordination demo platform.">
+  <title>{% block title %}MamaCare{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="nav-wrap">
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a>
+    <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <nav class="main-nav">
+      <a href="{{ url_for('home') }}">Home</a>
+      <a href="{{ url_for('facilities') }}">Find care</a>
+      <a href="{{ url_for('library') }}">Health library</a>
+      <a href="{{ url_for('about') }}">About</a>
+      <a class="nav-cta" href="{{ url_for('appointments') }}">Request appointment</a>
+    </nav>
+  </div>
+</header>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-wrap">
+      {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+<main>{% block content %}{% endblock %}</main>
+<footer class="footer">
+  <div class="footer-inner">
+    <div><a class="brand brand-light" href="{{ url_for('home') }}"><span class="brand-mark">M</span><span>Mama<span class="brand-accent">Care</span><small>CARE THAT CONNECTS</small></span></a><p>Supporting informed, connected maternal healthcare journeys.</p></div>
+    <div><strong>Explore</strong><a href="{{ url_for('facilities') }}">Find care</a><a href="{{ url_for('library') }}">Health library</a><a href="{{ url_for('about') }}">About MamaCare</a></div>
+    <div><strong>Demo portals</strong><a href="{{ url_for('patient_dashboard') }}">Patient dashboard</a><a href="{{ url_for('provider_dashboard') }}">Provider dashboard</a></div>
+  </div>
+  <div class="footer-bottom">© 2026 MamaCare Prototype · Demonstration platform using fictional data</div>
+</footer>
+</body>
+</html>

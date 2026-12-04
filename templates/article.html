@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ article.title }} | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero article-hero"><a class="back-link" href="{{ url_for('library') }}">← Back to health library</a><span class="eyebrow">{{ article.category|upper }}</span><h1>{{ article.title }}</h1><p>{{ article.summary }}</p></section>
+<section class="article-body panel"><div class="article-reading"><span class="article-category">{{ article.category }}</span><h2>A conversation starter</h2><p>{{ article.body }}</p><div class="notice"><span>♡</span><div><b>Talk with your care team</b><p>Use this topic to prepare questions for a qualified healthcare professional who understands your individual circumstances.</p></div></div><a class="btn btn-primary" href="{{ url_for('appointments') }}">Request an appointment →</a></div></section>
+{% endblock %}

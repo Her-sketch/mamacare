@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Maternal Health Library | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">LEARN & PREPARE</span><h1>Maternal health library</h1><p>Explore general educational topics and prepare questions to discuss with your qualified healthcare professional.</p></section>
+<section class="section library-section"><div class="library-intro"><div><span class="eyebrow">LEARNING RESOURCES</span><h2>Information to help you<br>prepare for conversations.</h2></div><span class="library-heart">♡</span></div>
+<div class="article-grid">{% for item in articles %}<article class="article-card"><div class="article-top"><span class="article-icon">{% if loop.index==1 %}▤{% elif loop.index==2 %}♡{% elif loop.index==3 %}✚{% else %}⌂{% endif %}</span><span class="article-category">{{ item.category }}</span></div><h3>{{ item.title }}</h3><p>{{ item.summary }}</p><a class="text-link" href="{{ url_for('article', article_id=loop.index) }}">Read overview →</a></article>{% endfor %}</div>
+<div class="medical-disclaimer"><b>Important health information notice</b><p>These short demo articles are general educational starting points, not medical advice. They are not a substitute for assessment or guidance from a qualified healthcare professional. Before public release, have all health content reviewed by an appropriate maternal healthcare professional and linked to authoritative sources.</p></div>
+</section>
+{% endblock %}

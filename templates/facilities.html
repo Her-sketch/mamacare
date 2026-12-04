@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Find Care | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">CARE, CLOSER TO YOU</span><h1>Explore healthcare facilities</h1><p>Browse sample facility profiles and maternal healthcare services. Contact details below are fictional demo data.</p></section>
+<section class="section facility-section"><div class="facility-toolbar"><div><b>Sample facilities</b><span> · {{ facilities|length }} listings</span></div><span class="demo-tag">DEMO DIRECTORY</span></div>
+<div class="facility-grid">{% for f in facilities %}<article class="facility-card"><div class="facility-art"><span>✚</span><small>MATERNAL & FAMILY CARE</small></div><div class="facility-content"><span class="facility-location">⌖ {{ f.location }}</span><h3>{{ f.name }}</h3><p>{{ f.services }}</p><div class="facility-contact"><span>☎ {{ f.phone }}</span><a href="{{ url_for('appointments') }}">Request visit →</a></div></div></article>{% endfor %}</div>
+<div class="notice"><span>i</span><div><b>Before visiting</b><p>These are fictional facilities for demonstration. In a real service, listings, locations, services and contact details would need to be verified with each facility.</p></div></div>
+</section>
+{% endblock %}
