@@ -28,3 +28,14 @@
 .notification-item button{position:absolute;right:7px;top:10px;border:0;background:transparent;color:var(--teal);font-size:9px;font-weight:800;cursor:pointer}
 .notification-item button:disabled{display:none}
 @media(max-width:680px){.notification-area{justify-content:center;margin:7px 0}.notification-panel{position:fixed;top:70px;right:10px;max-height:calc(100vh - 90px)}.notification-trigger{width:100%;justify-content:center}}
+
+
+/* Live notification alerts and water-drop sound control */
+.notification-sound-toggle{border:1px solid var(--line);border-radius:7px;background:#f3f8f6;color:var(--teal);font-size:9px;font-weight:800;padding:7px 9px;white-space:nowrap;cursor:pointer}
+.notification-sound-toggle[aria-pressed="true"]{background:#e4f4ed;border-color:#b9d9cc}
+.notification-toast{position:fixed;right:22px;top:100px;z-index:1000;width:min(370px,calc(100vw - 32px));display:grid;gap:6px;padding:17px 18px;background:#fff;border:1px solid #dcebe5;border-left:4px solid var(--teal);border-radius:12px;box-shadow:0 16px 45px rgba(22,68,62,.2);opacity:0;transform:translateY(-12px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+.notification-toast.is-visible{opacity:1;transform:translateY(0);pointer-events:auto}
+.notification-toast strong{font:700 13px Manrope;color:var(--deep)}
+.notification-toast span{font-size:11px;line-height:1.5;color:#687e78}
+.notification-toast button{justify-self:start;border:0;border-radius:7px;background:var(--teal);color:#fff;padding:7px 12px;font-size:10px;font-weight:800;cursor:pointer;margin-top:4px}
+@media(max-width:680px){.notification-toast{top:82px;right:12px}}
