@@ -42,3 +42,32 @@
 .resched[open] summary{margin-bottom:6px}
 .small-btn-danger{background:#b23b3b}
 .list-link{margin:14px 0 0;font-size:12px}
+
+/* Roles D, E and F: administration, analytics and medicine access */
+.admin-workspace,.analytics-section,.medicine-section{max-width:1180px;margin:0 auto;padding:30px 24px 70px}
+.admin-grid,.analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.admin-panel{padding:22px;margin-bottom:18px}
+.admin-panel h2,.analytics-grid h2,.access-request-panel h2{font:800 20px Manrope;color:var(--deep);margin:0 0 16px}
+.admin-panel form,.access-request-panel form{display:grid;gap:11px;margin-bottom:20px}
+.admin-panel label,.access-request-panel label{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--deep)}
+.admin-panel input,.admin-panel textarea,.access-request-panel input,.access-request-panel textarea,.access-request-panel select{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:13px;background:#fff}
+.admin-record{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.admin-record b{font-size:13px;color:var(--deep)}
+.admin-record small{display:block;width:100%;font-size:11px;color:var(--muted)}
+.admin-record p{width:100%;font-size:12px}
+.admin-record form{display:flex;align-items:center;gap:7px;margin:0}
+.admin-record select{border:1px solid var(--line);border-radius:7px;padding:7px}
+.api-feedback{min-height:20px;color:var(--teal);font-weight:700;font-size:13px}
+.analytics-toolbar{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:18px;font-size:13px}
+.analytics-stats{margin-bottom:20px}
+.analytics-grid .panel{padding:20px;min-width:0}
+.analytics-grid table,.medicine-section table{width:100%;border-collapse:collapse;font-size:12px}
+.analytics-grid th,.analytics-grid td,.medicine-section th,.medicine-section td{padding:11px 9px;text-align:left;border-bottom:1px solid var(--line)}
+.medicine-section .table-wrap{overflow-x:auto}
+.medicine-section .panel{padding:18px}
+.medicine-section td small{display:block;color:var(--muted);margin-top:4px}
+.access-request-panel{max-width:720px;margin:22px 0;padding:24px}
+.access-request-panel form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.access-request-panel label:nth-child(3){grid-column:1/-1}
+.access-request-panel button{justify-self:start}
+@media(max-width:760px){.admin-grid,.analytics-grid{grid-template-columns:1fr}.admin-workspace,.analytics-section,.medicine-section{padding:20px 15px 50px}.access-request-panel form{grid-template-columns:1fr}.access-request-panel label:nth-child(3){grid-column:auto}}
