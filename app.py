@@ -325,9 +325,10 @@ def provider_dashboard():
         profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
         appointments, _ = appts.search(conn, **appts.filters_from_request(request.args))
         counts = appts.status_counts(conn)
+        facilities = facility_data.list_facilities(conn)
     return render_template("provider_dashboard.html", appointments=appointments, profile=profile,
                            total=counts["total"], pending=counts["Pending"], confirmed=counts["Confirmed"],
-                           filters=appts.filters_from_request(request.args), facilities=facility_data.list_facilities(conn),
+                           filters=appts.filters_from_request(request.args), facilities=facilities,
                            statuses=appts.ALL_STATUSES, transitions=appts.TRANSITIONS)
 
 @app.route("/facilities")
