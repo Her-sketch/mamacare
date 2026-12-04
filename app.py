@@ -90,6 +90,9 @@ def init_db():
             for u in demo_users:
                 conn.execute("INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
                     (*u, datetime.now().isoformat(timespec="minutes")))
+        demo_patient = conn.execute("SELECT id FROM users WHERE role='patient' ORDER BY id LIMIT 1").fetchone()
+        if demo_patient:
+            conn.execute("UPDATE appointments SET user_id=? WHERE user_id IS NULL", (demo_patient[0],))
 
         count = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         if count == 0:
@@ -137,18 +140,7 @@ def register():
         except sqlite3.IntegrityError:
             flash("Username or email already exists.", "error")
             return redirect(url_for("register"))
-    return '''
-    <!doctype html><title>Register</title>
-    <h2>Create Account</h2>
-    <form method="post">
-      Username <input name="username" required><br>
-      Email <input name="email" type="email" required><br>
-      Password <input name="password" type="password" required><br>
-      Role <select name="role"><option>patient</option><option>provider</option></select><br>
-      <button type="submit">Register</button>
-    </form>
-    <p><a href="/login">Already have an account? Log in</a></p>
-    '''
+    return render_template("register.html")
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -166,16 +158,7 @@ def login():
             return redirect(url_for("patient_dashboard" if user["role"] == "patient" else "provider_dashboard"))
         flash("Invalid username or password.", "error")
         return redirect(url_for("login"))
-    return '''
-    <!doctype html><title>Login</title>
-    <h2>Login</h2>
-    <form method="post">
-      Username <input name="username" required><br>
-      Password <input name="password" type="password" required><br>
-      <button type="submit">Login</button>
-    </form>
-    <p><a href="/register">Create an account</a></p>
-    '''
+    return render_template("login.html")
 
 @app.route("/logout")
 def logout():
