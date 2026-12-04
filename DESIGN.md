@@ -1,0 +1,23 @@
+# MamaCare interface direction
+
+## Product and audience
+MamaCare is a maternal-care coordination prototype for mothers and families, healthcare providers, and facility administrators. The interface should feel calm, clear, capable, and human. It must not imply clinical verification, emergency monitoring, or real-time medical care that the prototype does not provide.
+
+## Visual concept: Care, clearly connected
+- **Palette:** deep forest green for trust and primary actions; warm paper for reading surfaces; muted sage for supporting sections; clay rose as a restrained accent.
+- **Typography:** Manrope for display and section headings; DM Sans for interface and reading text.
+- **Composition:** editorial, asymmetric section layouts; care-pathway visual on the home page; compact functional data layouts inside dashboards.
+- **Shapes:** mostly square/softly rounded corners with a few larger asymmetric corners; no glass, neon, gradients, fake profile photography, or decorative clutter.
+- **Spacing:** consistent 8px rhythm; comfortable page gutters; 48px primary touch targets.
+- **Motion:** short state feedback for menus, buttons, and focus only. No looping decoration or scroll-jacking. Respect reduced-motion preferences.
+
+## Interaction requirements
+- Navigation exposes its expanded state and can be opened/closed with keyboard and touch.
+- All links and controls have visible keyboard focus.
+- Forms have readable labels, input sizing, and clear validation affordances.
+- Statuses remain truthful and use existing backend state; no fabricated live availability.
+- Tables remain horizontally scrollable when their data cannot fit narrow screens.
+- Notification and dashboard actions retain their existing API behavior.
+
+## Safety and trust
+This remains a demonstration prototype. Use fictional data only. Do not represent medicine stock as verified, and do not present educational content as diagnosis or treatment advice.
