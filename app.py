@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
@@ -9,7 +9,9 @@ from flask import jsonify
 from notifications import (
     init_notifications_table, list_notifications, mark_all_notifications_read,
     mark_notification_read, notify_appointment_booked,
-    notify_appointment_status_changed,
+    notify_appointment_status_changed, notify_appointment_booked_to_providers,
+    notify_appointment_proposed, notify_appointment_cancelled_with_suggestions,
+    suggest_free_dates,
 )
 
 app = Flask(__name__)
@@ -91,6 +93,7 @@ def init_db():
                 emergency_contact TEXT DEFAULT '',
                 emergency_phone TEXT DEFAULT '',
                 avatar_initial TEXT DEFAULT '',
+                facility TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
@@ -113,6 +116,11 @@ def init_db():
         columns = [row[1] for row in conn.execute("PRAGMA table_info(appointments)").fetchall()]
         if "user_id" not in columns:
             conn.execute("ALTER TABLE appointments ADD COLUMN user_id INTEGER")
+        # Add facility column to user_profiles if missing
+        profiles_cols = [row[1] for row in conn.execute("PRAGMA table_info(user_profiles)").fetchall()]
+        if "facility" not in profiles_cols:
+            conn.execute("ALTER TABLE user_profiles ADD COLUMN facility TEXT DEFAULT ''")
+
         init_notifications_table(conn)
 
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -165,6 +173,30 @@ def init_db():
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (*row, datetime.now().isoformat(timespec="minutes")))
         conn.commit()
+        appt_cols = [row[1] for row in conn.execute("PRAGMA table_info(appointments)").fetchall()]
+        if "proposed_date" not in appt_cols:
+            conn.execute("ALTER TABLE appointments ADD COLUMN proposed_date TEXT")
+        if "proposal_status" not in appt_cols:
+            conn.execute("ALTER TABLE appointments ADD COLUMN proposal_status TEXT NOT NULL DEFAULT 'pending'")
+        if "appointment_time" not in appt_cols:
+            conn.execute("ALTER TABLE appointments ADD COLUMN appointment_time TEXT DEFAULT ''")
+
+        # Ensure each facility has its own provider login
+        facility_providers = [
+            ("meru_provider", "meru_provider@example.test", "Meru Provider", FACILITIES[0]["name"], "0700 000 101"),
+            ("greenvalley_provider", "greenvalley_provider@example.test", "Green Valley Provider", FACILITIES[1]["name"], "0700 000 102"),
+            ("sunrise_provider", "sunrise_provider@example.test", "Sunrise Provider", FACILITIES[2]["name"], "0700 000 103"),
+        ]
+        for username, email, full_name, facility_name, phone in facility_providers:
+            conn.execute("""INSERT OR IGNORE INTO users (username, email, password_hash, role, created_at)
+                VALUES (?, ?, ?, 'provider', ?)""",
+                (username, email, generate_password_hash("password123"), datetime.now().isoformat(timespec="minutes")))
+            new_user = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+            if new_user:
+                conn.execute("""INSERT OR IGNORE INTO user_profiles
+                    (user_id, full_name, phone, date_of_birth, address, due_date, blood_type, emergency_contact, emergency_phone, avatar_initial, facility, created_at)
+                    VALUES (?, ?, ?, '', '', '', '', '', '', ?, ?, ?)""",
+                    (new_user[0], full_name, phone, full_name[0].upper(), facility_name, datetime.now().isoformat(timespec="minutes")))
 
 
 
@@ -284,6 +316,12 @@ def login():
             session["role"] = user["role"]
             session["user_contact"] = user["email"]
             flash(f"Welcome back, {user['username']}!", "success")
+            if user["role"] == "provider":
+                with connect_db() as conn:
+                    profile = conn.execute("SELECT facility FROM user_profiles WHERE user_id=?", (user["id"],)).fetchone()
+                facility = profile["facility"] if profile else ""
+                if facility:
+                    return redirect(url_for("provider_facility_dashboard", facility_name=facility))
             return redirect(url_for("patient_dashboard" if user["role"] == "patient" else "provider_dashboard"))
         flash("Invalid username or password.", "error")
         return redirect(url_for("login"))
@@ -313,7 +351,44 @@ def patient_dashboard():
             "SELECT * FROM appointments WHERE user_id=? ORDER BY appointment_date ASC, id DESC",
             (session["user_id"],)
         ).fetchall()
-    return render_template("patient_dashboard.html", appointments=appointments[:5], profile=profile)
+    suggestions = {}
+    for appt in appointments:
+        if appt["proposal_status"] == "rejected" and appt["proposed_date"]:
+            with connect_db() as conn2:
+                suggestions[appt["id"]] = suggest_free_dates(conn2, appt["facility"], appt["proposed_date"])
+    return render_template("patient_dashboard.html", appointments=appointments[:5], profile=profile, suggestions=suggestions)
+
+def get_provider_dashboard_data(facility=None, status_filter="", date_from="", date_to=""):
+    """Fetch appointments and stats for provider dashboard, optionally filtered."""
+    query = "SELECT * FROM appointments WHERE 1=1"
+    params = []
+    if status_filter:
+        query += " AND status=?"
+        params.append(status_filter)
+    if facility:
+        query += " AND facility=?"
+        params.append(facility)
+    if date_from:
+        query += " AND appointment_date>=?"
+        params.append(date_from)
+    if date_to:
+        query += " AND appointment_date<=?"
+        params.append(date_to)
+    query += " ORDER BY appointment_date ASC, id DESC"
+
+    with connect_db() as conn:
+        appointments = conn.execute(query, params).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
+        pending = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Pending'").fetchone()[0]
+        confirmed = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmed'").fetchone()[0]
+        cancelled = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Cancelled'").fetchone()[0]
+    return {
+        "appointments": appointments,
+        "total": total,
+        "pending": pending,
+        "confirmed": confirmed,
+        "cancelled": cancelled,
+    }
 
 @app.route("/provider")
 @login_required
@@ -326,31 +401,58 @@ def provider_dashboard():
     date_from = request.args.get("date_from", "").strip()
     date_to = request.args.get("date_to", "").strip()
 
-    query = "SELECT * FROM appointments WHERE 1=1"
-    params = []
-    if status_filter:
-        query += " AND status=?"
-        params.append(status_filter)
-    if facility_filter:
-        query += " AND facility=?"
-        params.append(facility_filter)
-    if date_from:
-        query += " AND appointment_date>=?"
-        params.append(date_from)
-    if date_to:
-        query += " AND appointment_date<=?"
-        params.append(date_to)
-    query += " ORDER BY appointment_date ASC, id DESC"
+    with connect_db() as conn:
+        profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
+
+    if not facility_filter and profile and profile["facility"]:
+        facility_filter = profile["facility"]
+    data = get_provider_dashboard_data(
+        facility=facility_filter or None,
+        status_filter=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    active_facility = next((f for f in FACILITIES if f["name"] == facility_filter), None) if facility_filter else None
+    return render_template("provider_dashboard.html",
+                           appointments=data["appointments"], total=data["total"], pending=data["pending"],
+                           confirmed=data["confirmed"], cancelled=data["cancelled"], profile=profile,
+                           status_filter=status_filter, facility_filter=facility_filter, date_from=date_from, date_to=date_to,
+                           facilities=FACILITIES, active_facility=active_facility)
+
+@app.route("/provider/facility/<path:facility_name>")
+@login_required
+def provider_facility_dashboard(facility_name):
+    if session.get("role") != "provider":
+        flash("Provider access only.", "error")
+        return redirect(url_for("patient_dashboard"))
+    with connect_db() as conn:
+        profile = conn.execute("SELECT facility FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
+    if not profile or profile["facility"] != facility_name:
+        flash("You can only view your own facility's dashboard.", "error")
+        return redirect(url_for("provider_dashboard"))
+    facility = next((f for f in FACILITIES if f["name"] == facility_name), None)
+    if facility is None:
+        flash("Unknown facility.", "error")
+        return redirect(url_for("provider_dashboard"))
+
+    status_filter = request.args.get("status", "").strip()
+    date_from = request.args.get("date_from", "").strip()
+    date_to = request.args.get("date_to", "").strip()
 
     with connect_db() as conn:
         profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
-        appointments = conn.execute(query, params).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
-        pending = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Pending'").fetchone()[0]
-        confirmed = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmed'").fetchone()[0]
-    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed, profile=profile,
-                           status_filter=status_filter, facility_filter=facility_filter, date_from=date_from, date_to=date_to,
-                           facilities=FACILITIES)
+
+    data = get_provider_dashboard_data(
+        facility=facility_name,
+        status_filter=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    return render_template("provider_dashboard.html",
+                           appointments=data["appointments"], total=data["total"], pending=data["pending"],
+                           confirmed=data["confirmed"], cancelled=data["cancelled"], profile=profile,
+                           status_filter=status_filter, facility_filter=facility_name, date_from=date_from, date_to=date_to,
+                           facilities=FACILITIES, active_facility=facility)
 
 @app.route("/appointments", methods=["GET", "POST"])
 @login_required
@@ -388,6 +490,7 @@ def appointments():
                 (session["user_id"], patient_name, contact, facility, visit_type, appointment_date, notes, datetime.now().isoformat(timespec="minutes")))
             appointment = conn.execute("SELECT * FROM appointments WHERE id = ?", (cursor.lastrowid,)).fetchone()
             notify_appointment_booked(conn, notification_recipient_appointment(conn, appointment))
+            notify_appointment_booked_to_providers(conn, notification_recipient_appointment(conn, appointment))
             conn.commit()
         flash("Your demo appointment request has been submitted.", "success")
         return redirect(url_for("patient_dashboard"))
@@ -401,7 +504,7 @@ def update_status(appointment_id):
         flash("Provider access only.", "error")
         return redirect(url_for("home"))
     status = request.form.get("status")
-    if status not in ("Pending", "Confirmed", "Reschedule requested", "Completed"):
+    if status not in ("Pending", "Confirmed", "Reschedule requested", "Completed", "Cancelled"):
         flash("That status is not valid.", "error")
     else:
         with connect_db() as conn:
@@ -450,6 +553,106 @@ def reschedule_appointment(appointment_id):
         conn.execute("UPDATE appointments SET status='Reschedule requested' WHERE id=?", (appointment_id,))
         conn.commit()
     flash("Reschedule requested. Provider will review and update the appointment date.", "info")
+    return redirect(url_for("patient_dashboard"))
+
+def parse_time(value):
+    """Validate and return a time string in HH:MM or HH:MM:SS format, or None if invalid."""
+    value = value.strip()
+    if not value:
+        return None
+    for fmt in ("%H:%M", "%H:%M:%S"):
+        try:
+            datetime.strptime(value, fmt)
+            return value
+        except ValueError:
+            continue
+    return None
+
+@app.route("/provider/appointment/<int:appointment_id>/propose", methods=["POST"])
+@login_required
+def propose_appointment(appointment_id):
+    """Provider proposes a new appointment date and time."""
+    if session.get("role") != "provider":
+        flash("Provider access only.", "error")
+        return redirect(url_for("home"))
+    data = request.form.get("date", "").strip()
+    if not data:
+        flash("Please choose a proposed date.", "error")
+        return redirect(url_for("provider_dashboard"))
+    try:
+        chosen = datetime.strptime(data, "%Y-%m-%d").date()
+        if chosen <= datetime.now().date():
+            flash("The proposed date must be in the future.", "error")
+            return redirect(url_for("provider_dashboard"))
+    except ValueError:
+        flash("Please enter a valid date.", "error")
+        return redirect(url_for("provider_dashboard"))
+    time = parse_time(request.form.get("time", ""))
+    if time is None and request.form.get("time", "").strip():
+        flash("Please enter a valid time (HH:MM or HH:MM:SS).", "error")
+        return redirect(url_for("provider_dashboard"))
+
+    with connect_db() as conn:
+        appointment = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
+        if appointment is None:
+            flash("Appointment not found.", "error")
+            return redirect(url_for("provider_dashboard"))
+        if appointment["status"] not in ("Pending", "Reschedule requested", "Confirmed"):
+            flash("This appointment can no longer be proposed.", "error")
+            return redirect(url_for("provider_dashboard"))
+        conn.execute("UPDATE appointments SET proposed_date=?, appointment_time=?, proposal_status='pending' WHERE id=?", (data, time or "", appointment_id))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
+        notify_appointment_proposed(conn, notification_recipient_appointment(conn, updated))
+        conn.commit()
+    flash(f"Proposed {data}" + (f" at {time}" if time else "") + " for this appointment.", "success")
+    return redirect(url_for("provider_dashboard"))
+
+@app.route("/appointment/<int:appointment_id>/accept", methods=["POST"])
+@login_required
+def accept_appointment(appointment_id):
+    """Patient accepts the provider's proposed date."""
+    if session.get("role") != "patient":
+        flash("Patient access only.", "error")
+        return redirect(url_for("home"))
+    with connect_db() as conn:
+        appointment = conn.execute("SELECT * FROM appointments WHERE id=? AND user_id=?", (appointment_id, session["user_id"])).fetchone()
+        if not appointment:
+            flash("Appointment not found or access denied.", "error")
+            return redirect(url_for("patient_dashboard"))
+        if appointment["proposed_date"] is None or appointment["proposal_status"] != "pending":
+            flash("There is no pending proposal to accept.", "error")
+            return redirect(url_for("patient_dashboard"))
+        new_date = appointment["proposed_date"]
+        conn.execute("UPDATE appointments SET status='Confirmed', appointment_date=?, proposal_status='accepted' WHERE id=?", (new_date, appointment_id))
+        updated = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
+        notify_appointment_status_changed(conn, notification_recipient_appointment(conn, updated), appointment["status"], "Confirmed")
+        conn.commit()
+    flash(f"Your appointment is confirmed for {new_date}.", "success")
+    return redirect(url_for("patient_dashboard"))
+
+@app.route("/appointment/<int:appointment_id>/reject", methods=["POST"])
+@login_required
+def reject_appointment(appointment_id):
+    """Patient rejects the provider's proposed date; suggest free dates."""
+    if session.get("role") != "patient":
+        flash("Patient access only.", "error")
+        return redirect(url_for("home"))
+    with connect_db() as conn:
+        appointment = conn.execute("SELECT * FROM appointments WHERE id=? AND user_id=?", (appointment_id, session["user_id"])).fetchone()
+        if not appointment:
+            flash("Appointment not found or access denied.", "error")
+            return redirect(url_for("patient_dashboard"))
+        if appointment["proposed_date"] is None or appointment["proposal_status"] != "pending":
+            flash("There is no pending proposal to reject.", "error")
+            return redirect(url_for("patient_dashboard"))
+        conn.execute("UPDATE appointments SET status='Cancelled', proposal_status='rejected' WHERE id=?", (appointment_id,))
+        conn.commit()
+        suggestions = suggest_free_dates(conn, appointment["facility"], appointment["proposed_date"])
+        updated = conn.execute("SELECT * FROM appointments WHERE id=?", (appointment_id,)).fetchone()
+        notify_appointment_cancelled_with_suggestions(conn, notification_recipient_appointment(conn, updated), suggestions)
+        conn.commit()
+    flash("Your appointment was declined and cancelled. Suggestions will appear below.", "info")
     return redirect(url_for("patient_dashboard"))
 
 @app.route("/facilities")
