@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Maternal Care Workspace | MamaCare{% endblock %}
+{% block content %}
+<section class="care-workspace">
+  <div class="care-heading">
+    <div><span class="eyebrow">CONNECTED MATERNAL CARE</span><h1>Maternal care workspace</h1>
+      <p>Pregnancy records, care coordination and follow-up in one place.</p></div>
+    <a class="btn btn-primary" href="{{ url_for('maternal_care.care_map') }}">Find maternity facilities</a>
+  </div>
+  {% if patient %}
+  <div class="care-identity">
+    <div><span class="care-kicker">YOUR ANC NUMBER</span><strong>{{ patient.anc_number or 'Complete your pregnancy profile' }}</strong></div>
+    <div><span class="care-kicker">PREGNANCY DUE DATE</span><strong>{{ patient.due_date or 'Not added yet' }}</strong></div>
+    <div><span class="care-kicker">CARE JOURNEY</span><strong>Pregnancy → Delivery → Postnatal</strong></div>
+  </div>
+  <div class="care-layout">
+    <div class="care-main">
+      <section class="panel care-panel">
+        <div class="panel-heading"><div><span class="eyebrow">PREGNANCY JOURNEY</span><h2>Your pregnancy profile</h2></div></div>
+        <form id="pregnancy-form" class="care-form">
+          <label>Last menstrual period <input type="date" name="lmp_date" value="{{ patient.lmp_date or '' }}"></label>
+          <label>Expected due date <input type="date" name="due_date" value="{{ patient.due_date or '' }}"></label>
+          <label>Gravida (number of pregnancies) <input type="number" name="gravida" min="1" max="30" value="{{ patient.gravida or '' }}"></label>
+          <label>Parity (previous births) <input type="number" name="parity" min="0" max="30" value="{{ patient.parity if patient.parity is not none else '' }}"></label>
+          <label>Preferred language <select name="language"><option value="en" {% if patient.language != 'sw' %}selected{% endif %}>English</option><option value="sw" {% if patient.language == 'sw' %}selected{% endif %}>Kiswahili</option></select></label>
+          <button class="btn btn-primary" type="submit">Save pregnancy profile</button>
+          <p class="care-feedback" id="profile-feedback" aria-live="polite"></p>
+        </form>
+      </section>
+      <section class="panel care-panel">
+        <div class="panel-heading"><div><span class="eyebrow">YOUR RECORDS</span><h2>Care timeline</h2></div><a href="{{ url_for('maternal_care.export_records') }}">Export records (CSV)</a></div>
+        <div id="care-timeline" class="care-record-list"><p class="empty-state">Loading your records…</p></div>
+      </section>
+      <section class="panel care-panel">
+        <div class="panel-heading"><div><span class="eyebrow">BIRTH PREPARATION</span><h2>Your birth plan</h2></div></div>
+        <form id="birth-plan-form" class="care-form">
+          <label>Preferred maternity facility <select name="preferred_facility_id"><option value="">Choose a facility</option>{% for f in facilities %}<option value="{{ f.id }}">{{ f.name }} — {{ f.location }}</option>{% endfor %}</select></label>
+          <label>Birth companion <input name="birth_companion" maxlength="120" placeholder="Person supporting you"></label>
+          <label>Emergency contact name <input name="emergency_contact_name" maxlength="120"></label>
+          <label>Emergency contact phone <input name="emergency_contact_phone" maxlength="40"></label>
+          <label>Transport plan <textarea name="transport_plan" rows="2" placeholder="How will you get to the facility?"></textarea></label>
+          <label>Other important notes <textarea name="important_notes" rows="2"></textarea></label>
+          <button class="btn btn-primary" type="submit">Save birth plan</button><p class="care-feedback" id="birth-feedback" aria-live="polite"></p>
+        </form>
+      </section>
+      <section class="panel care-panel">
+        <div class="panel-heading"><div><span class="eyebrow">YOUR CHOICE</span><h2>Share records with a provider</h2></div></div>
+        <p class="care-muted">Only providers you authorize can view your maternal records. You can revoke access at any time.</p>
+        <form id="access-form" class="care-form care-inline-form"><label>Provider username <input name="provider_username" required></label><label>Action <select name="action"><option value="grant">Grant access</option><option value="revoke">Revoke access</option></select></label><button class="btn btn-secondary" type="submit">Update access</button></form>
+        <p class="care-feedback" id="access-feedback" aria-live="polite"></p>
+      </section>
+    </div>
+    <aside class="care-aside">
+      <section class="panel care-panel">
+        <span class="eyebrow">MAMACARE ASSISTANT</span><h2>Ask a health question</h2>
+        <p class="care-muted">General education in English and Kiswahili. It does not diagnose or replace your provider.</p>
+        <form id="assistant-form" class="care-form"><label>Your question <textarea name="question" rows="3" required placeholder="Ask about ANC, nutrition, vaccines…"></textarea></label><button class="btn btn-primary" type="submit">Ask MamaCare</button></form>
+        <p class="care-answer" id="assistant-answer" aria-live="polite"></p>
+      </section>
+      <section class="panel care-panel care-safety"><strong>Need urgent help?</strong><p>Do not wait for an online answer if you have heavy bleeding, seizures, severe breathing difficulty or another emergency. Contact your maternity facility or local emergency services immediately.</p></section>
+      <section class="panel care-panel"><span class="eyebrow">AFTER DELIVERY</span><h2>Care continues</h2><p class="care-muted">Your provider can record postnatal visits, newborn care and vaccination follow-ups here, keeping the care journey connected after birth.</p></section>
+    </aside>
+  </div>
+  {% else %}
+  <section class="panel care-panel">
+    <div class="panel-heading"><div><span class="eyebrow">PROVIDER WORKSPACE</span><h2>Patients who shared records with you</h2></div></div>
+    <p class="care-muted">Patient records are visible only after the patient grants your account access.</p>
+    <label class="care-select-label">Select patient
+      <select id="patient-select"><option value="">Choose a patient</option>{% for p in shared_patients %}<option value="{{ p.id }}">{{ p.full_name or p.username }} — {{ p.anc_number or 'ANC profile not completed' }}</option>{% endfor %}</select>
+    </label>
+    <div id="provider-records" class="care-record-list"><p class="empty-state">Select a patient to load authorized records.</p></div>
+  </section>
+  <div class="care-provider-grid">
+    <section class="panel care-panel"><h2>Record ANC visit</h2><form id="visit-form" class="care-form"><label>Visit type <input name="visit_type" required placeholder="Antenatal review"></label><label>Visit date <input name="visit_date" type="date"></label><label>Gestational age (weeks) <input name="gestational_age_weeks" type="number" min="0" max="45"></label><label>Facility <select name="facility_id"><option value="">Select facility</option>{% for f in facilities %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></label><label>Notes <textarea name="notes" rows="2"></textarea></label><label>Follow-up date <input name="follow_up_date" type="date"></label><button class="btn btn-primary">Save visit</button></form></section>
+    <section class="panel care-panel"><h2>Record vital signs</h2><form id="vitals-form" class="care-form"><label>Systolic BP (mmHg) <input name="systolic_bp" type="number" min="40" max="300" step="0.1"></label><label>Diastolic BP (mmHg) <input name="diastolic_bp" type="number" min="20" max="200" step="0.1"></label><label>Weight (kg) <input name="weight_kg" type="number" min="0.5" max="400" step="0.1"></label><label>Haemoglobin (g/dL) <input name="haemoglobin_g_dl" type="number" min="1" max="30" step="0.1"></label><label>Temperature (°C) <input name="temperature_c" type="number" min="25" max="45" step="0.1"></label><label>Pulse (bpm) <input name="pulse_bpm" type="number" min="20" max="250"></label><label>Clinical notes <textarea name="notes" rows="2"></textarea></label><button class="btn btn-primary">Save vital signs</button></form></section>
+    <section class="panel care-panel"><h2>Fetal growth observations</h2><form id="fetal-form" class="care-form"><label>Gestational age (weeks) <input name="gestational_age_weeks" type="number" min="0" max="45"></label><label>Fundal height (cm) <input name="fundal_height_cm" type="number" min="1" max="60" step="0.1"></label><label>Fetal heart rate (bpm) <input name="fetal_heart_rate_bpm" type="number" min="30" max="250"></label><label>Estimated weight (g) <input name="estimated_weight_g" type="number" min="1" max="8000"></label><label>Presentation <input name="presentation"></label><label>Clinician notes <textarea name="clinician_notes" rows="2"></textarea></label><button class="btn btn-primary">Save observation</button></form><p class="care-muted">Measurements are stored for clinician review; this tool does not interpret growth or diagnose conditions.</p></section>
+    <section class="panel care-panel"><h2>Maternal vaccination</h2><form id="vax-form" class="care-form"><label>Vaccine name <input name="vaccine_name" required placeholder="Enter vaccine from approved schedule"></label><label>Dose <input name="dose_label"></label><label>Due date <input name="due_date" type="date"></label><label>Administered date <input name="administered_date" type="date"></label><label>Status <select name="status"><option value="scheduled">Scheduled</option><option value="administered">Administered</option><option value="deferred">Deferred</option><option value="missed">Missed</option></select></label><label>Notes <textarea name="notes" rows="2"></textarea></label><button class="btn btn-primary">Save vaccination</button></form><p class="care-muted">Use the current approved national schedule and clinical guidance; no vaccine dates are automatically prescribed.</p></section>
+    <section class="panel care-panel"><h2>Create referral</h2><form id="referral-form" class="care-form"><label>Receiving facility <select name="receiving_facility_id" required><option value="">Choose facility</option>{% for f in facilities %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></label><label>Urgency <select name="urgency"><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="emergency">Emergency</option></select></label><label>Reason <textarea name="reason" rows="3" required></textarea></label><button class="btn btn-primary">Issue referral</button></form></section>
+    <section class="panel care-panel"><h2>Postnatal and newborn record</h2><form id="postnatal-form" class="care-form"><label>Postnatal visit date <input name="visit_date" type="date"></label><label>Maternal notes <textarea name="maternal_notes" rows="2"></textarea></label><label>Follow-up date <input name="follow_up_date" type="date"></label><button class="btn btn-primary">Save postnatal visit</button></form><hr><form id="newborn-form" class="care-form"><label>Newborn name (optional) <input name="newborn_name"></label><label>Birth date <input name="birth_date" type="date"></label><label>Birth weight (kg) <input name="birth_weight_kg" type="number" min="0.2" max="8" step="0.01"></label><label>Sex <input name="sex"></label><label>Vaccination notes <textarea name="vaccination_notes" rows="2"></textarea></label><label>Care notes <textarea name="care_notes" rows="2"></textarea></label><button class="btn btn-primary">Save newborn record</button></form></section>
+  </div>
+  <p class="care-feedback" id="provider-feedback" aria-live="polite"></p>
+  {% endif %}
+  <p class="care-disclaimer">MamaCare is a prototype. Clinical records and workflows require validation by qualified maternal-health professionals. Do not enter real patient data into an unapproved deployment.</p>
+</section>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const formData = (form) => Object.fromEntries(new FormData(form).entries());
+  const post = async (url, data, method='POST') => {
+    const response = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    const result = await response.json().catch(()=>({error:'Unexpected server response.'}));
+    if (!response.ok) throw new Error(result.error || 'Request failed.');
+    return result;
+  };
+  const feedback = (id, message) => { if ($(id)) $(id).textContent = message; };
+  const bind = (id, url, target) => {
+    const form = $(id); if (!form) return;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try { await post(url, formData(form)); feedback(target, 'Saved successfully.'); if (window.loadCareRecords) window.loadCareRecords(); }
+      catch (error) { feedback(target, error.message); }
+    });
+  };
+  bind('pregnancy-form','/api/care/profile','profile-feedback');
+  bind('birth-plan-form','/api/care/birth-plan','birth-feedback');
+  bind('access-form','/api/care/access','access-feedback');
+  const assistant = $('assistant-form');
+  if (assistant) assistant.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try { const r=await post('/api/care/assistant',formData(assistant)); $('assistant-answer').textContent=r.answer; }
+    catch(e){ $('assistant-answer').textContent=e.message; }
+  });
+  const timeline = $('care-timeline');
+  if (timeline) {
+    window.loadCareRecords = async () => {
+      try {
+        const r=await fetch('/api/care/records'); if(!r.ok) throw new Error('Could not load records.');
+        const data=await r.json(); timeline.replaceChildren();
+        const groups=[['ANC visits',data.visits],['Vital signs',data.vitals],['Fetal observations',data.fetal],['Vaccinations',data.vaccinations],['Referrals',data.referrals],['Postnatal visits',data.postnatal],['Newborn records',data.newborns],['Appointments',data.appointments]];
+        let count=0;
+        for(const [heading,items] of groups){ for(const item of (items||[])){ count++; const el=document.createElement('article'); el.className='care-record'; const h=document.createElement('strong');h.textContent=heading;const p=document.createElement('p');p.textContent=Object.entries(item).filter(([k,v])=>!['id','patient_user_id','provider_user_id','facility_id'].includes(k)&&v!==null&&v!=='').map(([k,v])=>k.replaceAll('_',' ')+': '+v).join(' · ');el.append(h,p);timeline.append(el); } }
+        if(!count) timeline.textContent='No care records yet. Your provider can add records during your visits.';
+        const plan=data.birth_plan;
+        const form=$('birth-plan-form');
+        if(plan&&form){ for(const [key,value] of Object.entries(plan)){const input=form.elements[key];if(input&&value!==null)input.value=value;} }
+      } catch(e){timeline.textContent=e.message;}
+    };
+    window.loadCareRecords();
+  }
+  const patientSelect=$('patient-select');
+  let selectedPatient='';
+  const loadProviderRecords=async()=>{
+    const box=$('provider-records'); if(!selectedPatient){box.textContent='Select a patient to load authorized records.';return;}
+    try{const r=await fetch('/api/care/records?patient_id='+encodeURIComponent(selectedPatient));const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load records.');box.replaceChildren();
+      for(const key of ['profile','visits','vitals','fetal','vaccinations','referrals','postnatal','newborns','appointments']){const value=d[key];const h=document.createElement('strong');h.textContent=key.replaceAll('_',' ');box.append(h);const rows=Array.isArray(value)?value:(value?[value]:[]);for(const item of rows){const p=document.createElement('p');p.className='care-record-line';p.textContent=Object.entries(item).filter(([k,v])=>!['id','patient_user_id','provider_user_id'].includes(k)&&v!==null&&v!=='').map(([k,v])=>k.replaceAll('_',' ')+': '+v).join(' · ');box.append(p);}}
+    }catch(e){box.textContent=e.message;}
+  };
+  if(patientSelect) patientSelect.addEventListener('change',()=>{selectedPatient=patientSelect.value;loadProviderRecords();});
+  const providerForms=[['visit-form','/api/care/visits'],['vitals-form','/api/care/vitals'],['fetal-form','/api/care/fetal'],['vax-form','/api/care/vaccinations'],['referral-form','/api/care/referrals'],['postnatal-form','/api/care/postnatal'],['newborn-form','/api/care/newborns']];
+  for(const [id,url] of providerForms){const form=$(id);if(!form)continue;form.addEventListener('submit',async(e)=>{e.preventDefault();if(!selectedPatient){feedback('provider-feedback','Select a patient first.');return;}try{await post(url,{...formData(form),patient_id:selectedPatient});feedback('provider-feedback','Record saved.');form.reset();loadProviderRecords();}catch(error){feedback('provider-feedback',error.message);}});}
+})();
+</script>
+{% endblock %}

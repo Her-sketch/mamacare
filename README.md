@@ -177,3 +177,32 @@ notifications (
 - The in-app channel is active. Email, SMS and WhatsApp are represented as extensible delivery channels but require provider credentials/adapters before external messages can be sent.
 - The API returns HTTP 401 until Role A's login flow stores the verified user's contact in `session['user_contact']`; this avoids letting a caller read another patient's notification history by changing a query parameter.
 - Automated service tests: `python -m unittest discover -s tests -v`.
+
+
+---
+
+## Maternal care suite
+
+The maternal-care workspace adds the next layer of the MamaCare prototype:
+
+- Patient pregnancy profile and generated ANC number, with LMP, due date, gravida/parity and language preference.
+- Patient-controlled provider access grants. A provider cannot read a patient's maternal records until the patient grants access; the patient can revoke access.
+- Structured ANC visits, maternal vital signs, fetal observations, maternal vaccination records, birth plans, referrals, postnatal visits and newborn records.
+- Patient-authorized CSV export of maternal records.
+- A bilingual English/Kiswahili educational response assistant with urgent-symptom escalation wording. It is a curated rules-based helper, not a diagnostic AI system.
+- Facility map using Leaflet and OpenStreetMap. Administrators can enter coordinates and explicitly mark them verified.
+- A limited PWA/offline shell. Public static assets and an offline notice may be cached; private patient records, dashboards and API responses are intentionally never cached.
+
+### Maternal-care routes
+
+- GET /care — patient or provider maternal-care workspace.
+- GET /care/map — public map of facilities with entered coordinates.
+- GET /api/care/records — authenticated patient's own records; providers must pass a patient ID for which the patient has granted access.
+- GET /api/care/export.csv — authorized CSV export.
+- POST /api/care/profile, /api/care/access and /api/care/birth-plan.
+- Provider-only record endpoints: /api/care/visits, /api/care/vitals, /api/care/fetal, /api/care/vaccinations, /api/care/referrals, /api/care/postnatal and /api/care/newborns.
+- Admin-only facility coordinate endpoints: /api/care/facilities/ID/location and /api/care/facilities/ID/verify-location.
+
+### Clinical and privacy limitations
+
+This remains a demonstration prototype, not a certified clinical record system. Measurements are stored as entered and are not interpreted by the application. Fetal-growth references, vaccination schedules and clinical workflows must be reviewed against current Kenyan guidance by qualified professionals. The educational assistant is not a medical device and does not diagnose or prescribe. Do not use real patient data until a professional privacy, security, clinical and legal review is completed. The current provider-access model is explicit patient-to-provider consent; facility-level provider assignment and production identity verification remain future work.
