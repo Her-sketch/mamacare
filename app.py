@@ -1,6 +1,7 @@
 from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 import sqlite3
+import appointments as appts
 from pathlib import Path
 
 app = Flask(__name__)
@@ -40,6 +41,7 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        appts.ensure_schema(conn)
         count = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         if count == 0:
             demo = [
@@ -69,75 +71,27 @@ def choose_role(role):
     session["role"] = role
     return redirect(url_for("patient_dashboard" if role == "patient" else "provider_dashboard"))
 
+
 @app.route("/patient")
 def patient_dashboard():
+    show_all = request.args.get("all") == "1"
+    # demo mode (no login yet): shows everyone. Once Role A sets session["user_id"], only that patient's own.
     with connect_db() as conn:
-        appointments = conn.execute(
-            "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
-        ).fetchall()
-    return render_template("patient_dashboard.html", appointments=appointments[:5])
+        appointments, _ = appts.search(conn, patient_id=session.get("user_id"),
+                                       limit=500 if show_all else 5)
+    return render_template("patient_dashboard.html", appointments=appointments,
+                           show_all=show_all, today=datetime.now().date().isoformat())
 
 @app.route("/provider")
 def provider_dashboard():
+    # filters via query string: /provider?status=Pending&facility=...&date_from=2026-12-01&q=amina
     with connect_db() as conn:
-        appointments = conn.execute(
-            "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
-        ).fetchall()
-        total = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
-        pending = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Pending'").fetchone()[0]
-        confirmed = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmed'").fetchone()[0]
-    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed)
-
-@app.route("/appointments", methods=["GET", "POST"])
-def appointments():
-    if request.method == "POST":
-        patient_name = request.form.get("patient_name", "").strip()
-        contact = request.form.get("contact", "").strip()
-        facility = request.form.get("facility", "").strip()
-        visit_type = request.form.get("visit_type", "").strip()
-        appointment_date = request.form.get("appointment_date", "").strip()
-        notes = request.form.get("notes", "").strip()
-
-        if not all([patient_name, contact, facility, visit_type, appointment_date]):
-            flash("Please complete all required fields.", "error")
-            return redirect(url_for("appointments"))
-
-        try:
-            chosen_date = datetime.strptime(appointment_date, "%Y-%m-%d").date()
-            if chosen_date < datetime.now().date():
-                flash("Please choose today or a future date.", "error")
-                return redirect(url_for("appointments"))
-        except ValueError:
-            flash("Please enter a valid appointment date.", "error")
-            return redirect(url_for("appointments"))
-
-        allowed_facilities = {f["name"] for f in FACILITIES}
-        if facility not in allowed_facilities:
-            flash("Please select a facility from the list.", "error")
-            return redirect(url_for("appointments"))
-
-        with connect_db() as conn:
-            conn.execute("""INSERT INTO appointments
-                (patient_name, contact, facility, visit_type, appointment_date, notes, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)""",
-                (patient_name, contact, facility, visit_type, appointment_date, notes, datetime.now().isoformat(timespec="minutes")))
-            conn.commit()
-        flash("Your demo appointment request has been submitted.", "success")
-        return redirect(url_for("patient_dashboard"))
-
-    return render_template("appointments.html", facilities=FACILITIES)
-
-@app.route("/provider/appointment/<int:appointment_id>/status", methods=["POST"])
-def update_status(appointment_id):
-    status = request.form.get("status")
-    if status not in ("Pending", "Confirmed", "Reschedule requested", "Completed"):
-        flash("That status is not valid.", "error")
-    else:
-        with connect_db() as conn:
-            conn.execute("UPDATE appointments SET status=? WHERE id=?", (status, appointment_id))
-            conn.commit()
-        flash("Appointment status updated.", "success")
-    return redirect(url_for("provider_dashboard"))
+        appointments, _ = appts.search(conn, **appts.filters_from_request(request.args))
+        counts = appts.status_counts(conn)
+    return render_template("provider_dashboard.html", appointments=appointments,
+                           total=counts["total"], pending=counts["Pending"], confirmed=counts["Confirmed"],
+                           filters=appts.filters_from_request(request.args), facilities=FACILITIES,
+                           statuses=appts.ALL_STATUSES, transitions=appts.TRANSITIONS)
 
 @app.route("/facilities")
 def facilities():
@@ -156,6 +110,8 @@ def article(article_id):
 @app.route("/about")
 def about():
     return render_template("about.html")
+
+appts.register(app, connect_db, lambda: FACILITIES)
 
 if __name__ == "__main__":
     init_db()
