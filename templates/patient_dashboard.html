@@ -22,8 +22,13 @@
     <div class="content-grid">
       <section class="panel appointments-panel"><div class="panel-heading"><div><span class="eyebrow">YOUR SCHEDULE</span><h2>Recent appointments</h2></div><a href="{{ url_for('appointments') }}">＋ New request</a></div>
         {% if appointments %}
-          <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th></tr></thead><tbody>
-          {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td></tr>{% endfor %}
+          <div class="table-wrap"><table><thead><tr><th>VISIT</th><th>DATE</th><th>FACILITY</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
+          {% for item in appointments %}<tr><td><b>{{ item.visit_type }}</b><small>{{ item.patient_name }}</small></td><td>{{ item.appointment_date }}</td><td>{{ item.facility }}</td><td><span class="status status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td><td>
+            {% if item.status in ['Pending', 'Confirmed'] %}
+              <form method="POST" action="{{ url_for('cancel_appointment', appointment_id=item.id) }}" style="display:inline;" onsubmit="return confirm('Cancel this appointment?');"><button class="small-btn btn-danger" type="submit">Cancel</button></form>
+              <form method="POST" action="{{ url_for('reschedule_appointment', appointment_id=item.id) }}" style="display:inline;" onsubmit="return confirm('Request reschedule? Provider will update the date.');"><button class="small-btn" type="submit">Reschedule</button></form>
+            {% endif %}
+          </td></tr>{% endfor %}
           </tbody></table></div>
         {% else %}<div class="empty-state">No appointment requests yet. <a href="{{ url_for('appointments') }}">Request your first visit.</a></div>{% endif %}
       </section>

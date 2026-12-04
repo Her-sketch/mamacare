@@ -242,15 +242,36 @@ def provider_dashboard():
     if session.get("role") != "provider":
         flash("Provider access only.", "error")
         return redirect(url_for("patient_dashboard"))
+    status_filter = request.args.get("status", "").strip()
+    facility_filter = request.args.get("facility", "").strip()
+    date_from = request.args.get("date_from", "").strip()
+    date_to = request.args.get("date_to", "").strip()
+
+    query = "SELECT * FROM appointments WHERE 1=1"
+    params = []
+    if status_filter:
+        query += " AND status=?"
+        params.append(status_filter)
+    if facility_filter:
+        query += " AND facility=?"
+        params.append(facility_filter)
+    if date_from:
+        query += " AND appointment_date>=?"
+        params.append(date_from)
+    if date_to:
+        query += " AND appointment_date<=?"
+        params.append(date_to)
+    query += " ORDER BY appointment_date ASC, id DESC"
+
     with connect_db() as conn:
         profile = conn.execute("SELECT * FROM user_profiles WHERE user_id=?", (session["user_id"],)).fetchone()
-        appointments = conn.execute(
-            "SELECT * FROM appointments ORDER BY appointment_date ASC, id DESC"
-        ).fetchall()
+        appointments = conn.execute(query, params).fetchall()
         total = conn.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
         pending = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Pending'").fetchone()[0]
         confirmed = conn.execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmed'").fetchone()[0]
-    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed, profile=profile)
+    return render_template("provider_dashboard.html", appointments=appointments, total=total, pending=pending, confirmed=confirmed, profile=profile,
+                           status_filter=status_filter, facility_filter=facility_filter, date_from=date_from, date_to=date_to,
+                           facilities=FACILITIES)
 
 @app.route("/appointments", methods=["GET", "POST"])
 @login_required
@@ -307,6 +328,38 @@ def update_status(appointment_id):
             conn.commit()
         flash("Appointment status updated.", "success")
     return redirect(url_for("provider_dashboard"))
+
+@app.route("/appointment/<int:appointment_id>/cancel", methods=["POST"])
+@login_required
+def cancel_appointment(appointment_id):
+    if session.get("role") != "patient":
+        flash("Patient access only.", "error")
+        return redirect(url_for("home"))
+    with connect_db() as conn:
+        appointment = conn.execute("SELECT * FROM appointments WHERE id=? AND user_id=?", (appointment_id, session["user_id"])).fetchone()
+        if not appointment:
+            flash("Appointment not found or access denied.", "error")
+            return redirect(url_for("patient_dashboard"))
+        conn.execute("UPDATE appointments SET status='Cancelled' WHERE id=?", (appointment_id,))
+        conn.commit()
+    flash("Your appointment has been cancelled.", "info")
+    return redirect(url_for("patient_dashboard"))
+
+@app.route("/appointment/<int:appointment_id>/reschedule", methods=["POST"])
+@login_required
+def reschedule_appointment(appointment_id):
+    if session.get("role") != "patient":
+        flash("Patient access only.", "error")
+        return redirect(url_for("home"))
+    with connect_db() as conn:
+        appointment = conn.execute("SELECT * FROM appointments WHERE id=? AND user_id=?", (appointment_id, session["user_id"])).fetchone()
+        if not appointment:
+            flash("Appointment not found or access denied.", "error")
+            return redirect(url_for("patient_dashboard"))
+        conn.execute("UPDATE appointments SET status='Reschedule requested' WHERE id=?", (appointment_id,))
+        conn.commit()
+    flash("Reschedule requested. Provider will review and update the appointment date.", "info")
+    return redirect(url_for("patient_dashboard"))
 
 @app.route("/facilities")
 def facilities():
