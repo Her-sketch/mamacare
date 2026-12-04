@@ -1,0 +1,9 @@
+{
+  "name": "MamaCare Maternal Healthcare",
+  "short_name": "MamaCare",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6faf8",
+  "theme_color": "#145e58",
+  "description": "Connected maternal healthcare journeys."
+}

@@ -8,8 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <meta name="theme-color" content="#145e58">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/pwa.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/notifications.js') }}"></script>
 </head>
 <body>
@@ -23,7 +26,9 @@
       <a href="{{ url_for('library') }}">Health library</a>
       <a href="{{ url_for('about') }}">About</a>
       <a href="{{ url_for('medicine_access_catalogue') }}">Medicine access</a>
+      <a href="{{ url_for('maternal_care.care_map') }}">Facility map</a>
       {% if current_user %}
+      {% if current_role in ['patient', 'provider'] %}<a href="{{ url_for('maternal_care.workspace') }}">Maternal care</a>{% endif %}
       <a href="{{ url_for('patient_dashboard') if current_role == 'patient' else (url_for('admin_dashboard') if current_role == 'admin' else url_for('provider_dashboard')) }}">Dashboard</a>
       {% if current_role == 'admin' %}<a href="{{ url_for('admin_dashboard') }}">Admin</a>{% elif current_role == 'provider' %}<a href="{{ url_for('provider_analytics') }}">Analytics</a><a href="{{ url_for('provider_medicine_access') }}">Medicine reports</a>{% endif %}
       <a class="nav-cta" href="{{ url_for('logout') }}">Log out</a>

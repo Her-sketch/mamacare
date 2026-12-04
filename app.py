@@ -6,10 +6,11 @@ import appointments as appts
 import facilities as facility_data
 import analytics as analytics_data
 import drug_access as drug_data
+import maternal_care
 from pathlib import Path
 from functools import wraps
 
-from flask import jsonify
+from flask import jsonify, send_from_directory
 from notifications import (
     init_notifications_table, list_notifications, mark_all_notifications_read,
     mark_notification_read, notify_appointment_booked,
@@ -110,6 +111,7 @@ def init_db():
         init_notifications_table(conn)
         facility_data.init_db(conn)
         drug_data.init_schema(conn)
+        maternal_care.init_schema(conn)
 
         count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if count == 0:
@@ -561,6 +563,16 @@ def get_active_facilities():
         return facility_data.list_facilities(conn)
 
 appts.register(app, connect_db, get_active_facilities, login_required=login_required)
+app.register_blueprint(maternal_care.create_blueprint(connect_db))
+
+@app.get("/sw.js")
+def service_worker_file():
+    response = send_from_directory(Path(__file__).with_name("static"), "sw.js",
+                                   mimetype="application/javascript")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
 
 if __name__ == "__main__":
     init_db()

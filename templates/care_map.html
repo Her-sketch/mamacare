@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Maternity Facilities Map | MamaCare{% endblock %}
+{% block content %}
+<section class="page-hero"><span class="eyebrow">FIND MATERNITY CARE</span><h1>Facilities on the map</h1><p>Explore facilities with location coordinates entered by an administrator.</p></section>
+<section class="care-workspace">
+  <div id="facility-map" class="facility-map" role="application" aria-label="Map of maternity facilities"></div>
+  <p class="care-muted">Map markers are based on administrator-entered coordinates. A marker is not a guarantee that a service is currently available. Verify details with the facility before travelling.</p>
+  {% if current_role == 'admin' %}<section class="panel care-panel"><h2>Manage facility map coordinates</h2><p class="care-muted">Enter coordinates from a trusted source. Saving coordinates does not verify them; use the verification action only after checking the location.</p>
+  {% for f in facilities %}<form class="care-form map-admin-form" data-facility="{{ f.id }}"><strong>{{ f.name }}</strong><label>Latitude <input name="latitude" type="number" step="any" min="-90" max="90" value="{{ f.latitude if f.latitude is not none else '' }}" required></label><label>Longitude <input name="longitude" type="number" step="any" min="-180" max="180" value="{{ f.longitude if f.longitude is not none else '' }}" required></label><button class="btn btn-secondary" type="submit">Save coordinates</button>{% if f.latitude is not none %}<button class="btn btn-secondary verify-location" type="button" data-facility="{{ f.id }}">Mark coordinates verified</button>{% endif %}</form>{% endfor %}<p id="map-admin-feedback" class="care-feedback"></p></section>{% endif %}
+  <div class="care-map-list">{% for f in facilities %}<article class="care-record"><strong>{{ f.name }}</strong><p>{{ f.location }} · {{ f.phone or 'Contact not listed' }}</p><p>{{ f.services }}</p>{% if f.verified %}<small>Coordinates verified by administrator</small>{% else %}<small>Coordinates not yet verified</small>{% endif %}</article>{% else %}<p class="empty-state">No facilities have map coordinates yet. An administrator must add and verify facility locations.</p>{% endfor %}</div>
+</section>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const facilities={{ facilities|tojson }};
+const mapElement=document.getElementById('facility-map');
+const mapped=facilities.filter(f=>f.latitude!==null&&f.longitude!==null);
+if(mapped.length&&window.L){const map=L.map(mapElement).setView([-0.0236,37.9062],6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);const bounds=[];mapped.forEach(f=>{const point=[f.latitude,f.longitude];bounds.push(point);const popup=document.createElement('div');const title=document.createElement('strong');title.textContent=f.name;const detail=document.createElement('div');detail.textContent=f.location;popup.append(title,detail);L.marker(point).addTo(map).bindPopup(popup);});if(bounds.length>1)map.fitBounds(bounds,{padding:[25,25]});}
+else if(mapElement){mapElement.textContent=facilities.length?'No facilities have coordinates yet, or the map library could not load.':'No active facilities are available.';}
+document.querySelectorAll('.map-admin-form').forEach(form=>form.addEventListener('submit',async event=>{event.preventDefault();const id=form.dataset.facility;const data=Object.fromEntries(new FormData(form).entries());const response=await fetch('/api/care/facilities/'+id+'/location',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();document.getElementById('map-admin-feedback').textContent=response.ok?'Coordinates saved. They remain unverified until checked.':result.error;}));
+document.querySelectorAll('.verify-location').forEach(button=>button.addEventListener('click',async()=>{const response=await fetch('/api/care/facilities/'+button.dataset.facility+'/verify-location',{method:'POST'});const result=await response.json();document.getElementById('map-admin-feedback').textContent=response.ok?'Coordinates marked verified.':result.error;}));
+</script>
+{% endblock %}
